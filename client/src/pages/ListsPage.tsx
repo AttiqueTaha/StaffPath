@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
+import { FilterBar } from "../components/FilterBar";
 import { Messages } from "../components/Messages";
+import { hasWords } from "../filters";
 import { canManageHiring, count } from "../format";
 import type { Hiring } from "../hooks/useHiring";
 import type { ListItem, ListKind, Role } from "../types";
@@ -13,10 +15,12 @@ const KINDS: Record<ListKind, { title: string; one: string; about: string }> = {
 
 export function ListsPage({ hiring, roles }: { hiring: Hiring; roles: Role[] }) {
   const [kind, setKind] = useState<ListKind>("categories");
+  const [text, setText] = useState("");
   const [starters, setStarters] = useState<Record<string, string[]>>({});
   const { lists, jobs, candidates, busy } = hiring;
   const { one, about } = KINDS[kind];
   const items = lists[kind];
+  const shown = items.filter((x) => hasWords(x.name, text));
   const canEdit = canManageHiring(roles);
 
   useEffect(() => {
@@ -48,7 +52,10 @@ export function ListsPage({ hiring, roles }: { hiring: Hiring; roles: Role[] }) 
 
       <div className="stage-tabs" role="group" aria-label="List">
         {(Object.keys(KINDS) as ListKind[]).map((k) => (
-          <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>
+          <button key={k} type="button" aria-pressed={kind === k} onClick={() => {
+              setKind(k);
+              setText("");
+            }}>
             {KINDS[k].title}
             <span>{lists[k].length}</span>
           </button>
@@ -85,7 +92,12 @@ export function ListsPage({ hiring, roles }: { hiring: Hiring; roles: Role[] }) 
         </div>
       )}
 
-      {items.length > 0 && (
+      {(items.length > 5 || text !== "") && (
+        <FilterBar label={`Search ${KINDS[kind].title.toLowerCase()}`} placeholder={`Search ${KINDS[kind].title.toLowerCase()}`} text={text} onText={setText} active={text !== ""} onClear={() => setText("")} />
+      )}
+      {items.length > 0 && shown.length === 0 && <p className="muted">Nothing matches “{text}”.</p>}
+
+      {shown.length > 0 && (
         <table className="people lists">
           <thead>
             <tr>
@@ -96,7 +108,7 @@ export function ListsPage({ hiring, roles }: { hiring: Hiring; roles: Role[] }) 
             </tr>
           </thead>
           <tbody>
-            {items.map((item) => (
+            {shown.map((item) => (
               <tr key={item.id}>
                 <td>{item.name}</td>
                 {kind === "categories" && <td className="number">{onPeople(item.id)}</td>}

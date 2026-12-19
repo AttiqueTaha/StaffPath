@@ -2,7 +2,10 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { api } from "../api/client";
 import { EditUserDialog } from "../components/EditUserDialog";
+import { FilterBar } from "../components/FilterBar";
+import { LabelSelect } from "../components/LabelSelect";
 import { RoleChoice } from "../components/RoleChoice";
+import { ALL_USERS, matchesUser } from "../filters";
 import { errorText, ROLE_LABEL } from "../format";
 import type { Role, User } from "../types";
 
@@ -11,6 +14,7 @@ export function UsersPage({ me, onMeChanged }: { me: User; onMeChanged: (me: Use
   const [demoAvailable, setDemoAvailable] = useState(false);
   const [demoPassword, setDemoPassword] = useState<string | null>(null);
   const [roles, setRoles] = useState<Role[]>(["employee"]);
+  const [filters, setFilters] = useState(ALL_USERS);
   const [editing, setEditing] = useState<User | null>(null);
   const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null);
 
@@ -63,6 +67,8 @@ export function UsersPage({ me, onMeChanged }: { me: User; onMeChanged: (me: Use
     if (password) void run(() => api.resetPassword(u.id, password), `${u.name} must sign in with the new password and then change it.`);
   }
 
+  const shown = users.filter((u) => matchesUser(u, filters));
+
   return (
     <main className="page">
       <header>
@@ -78,6 +84,25 @@ export function UsersPage({ me, onMeChanged }: { me: User; onMeChanged: (me: Use
         </p>
       )}
 
+      <FilterBar
+        label="Search users"
+        placeholder="Name or email"
+        text={filters.text}
+        onText={(text) => setFilters({ ...filters, text })}
+        active={filters.text !== "" || filters.role !== "" || filters.status !== "all"}
+        onClear={() => setFilters(ALL_USERS)}
+      >
+        <LabelSelect label="Role" any="Any role" labels={ROLE_LABEL} value={filters.role} onChange={(role) => setFilters({ ...filters, role })} />
+        <LabelSelect
+          label="Status"
+          any="Any status"
+          labels={{ active: "Active", inactive: "Deactivated" }}
+          value={filters.status === "all" ? "" : filters.status}
+          onChange={(status) => setFilters({ ...filters, status: status || "all" })}
+        />
+      </FilterBar>
+      {users.length > 0 && shown.length === 0 && <p className="muted">No user matches these filters.</p>}
+
       <div className="scroll">
         <table className="people users">
           <thead>
@@ -89,7 +114,7 @@ export function UsersPage({ me, onMeChanged }: { me: User; onMeChanged: (me: Use
             </tr>
           </thead>
           <tbody>
-            {users.map((u) => (
+            {shown.map((u) => (
               <tr key={u.id}>
                 <td>
                   <div className="person">

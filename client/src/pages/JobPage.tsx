@@ -1,12 +1,16 @@
 import { useState } from "react";
 import { BulkBar } from "../components/BulkBar";
+import { FilterBar } from "../components/FilterBar";
 import { Icon } from "../components/Icon";
 import { JobDetailsTab } from "../components/JobDetailsTab";
+import { LabelSelect } from "../components/LabelSelect";
+import { ListSelect } from "../components/ListSelect";
 import { MatchStrip } from "../components/MatchStrip";
 import { Messages } from "../components/Messages";
 import { StageSelect } from "../components/StageSelect";
 import { UploadButton } from "../components/UploadButton";
-import { canManageHiring, count, fileNote, GROUP_LABEL, JOB_STATUS_LABEL, sourceText, STAGE_LABEL, STAGES, years } from "../format";
+import { ALL_APPLICANTS, matchesApplicant } from "../filters";
+import { canManageHiring, count, fileNote, GROUP_LABEL, JOB_STATUS_LABEL, SENIORITY_LABEL, SOURCE_LABEL, sourceText, STAGE_LABEL, STAGES, years } from "../format";
 import type { Hiring } from "../hooks/useHiring";
 import type { JobCandidate, JobListItem, JobStatus, Role, Stage } from "../types";
 
@@ -37,6 +41,7 @@ interface Props {
 export function JobPage({ hiring, item, roles, openId, onSelect, onMove, onOpenAssistant, onDeleted }: Props) {
   const [tab, setTab] = useState<Tab>("ranking");
   const [selected, setSelected] = useState<string[]>([]);
+  const [filters, setFilters] = useState(ALL_APPLICANTS);
   const { job, acceptsPeople } = item;
   const { ranking, candidates, busy, topN } = hiring;
 
@@ -45,7 +50,11 @@ export function JobPage({ hiring, item, roles, openId, onSelect, onMove, onOpenA
     t === "ranking" ? all.filter((r) => r.rank !== null && r.rank <= topN)
     : t === "applicants" ? all.filter((r) => r.application)
     : all.filter((r) => r.application?.stage === t);
-  const shown = inTab(tab);
+  // A search in the ranking covers everyone who is ranked, not only the top few.
+  const filtering = Object.values(filters).some((v) => v !== "");
+  const people = filtering && tab === "ranking" ? all.filter((r) => r.rank !== null) : inTab(tab);
+  const shown = filtering ? people.filter((r) => matchesApplicant(r, filters)) : people;
+  const categories = hiring.lists.categories.filter((c) => c.id === filters.category || all.some((r) => r.candidate.categoryId === c.id));
   const chosen = shown.filter((r) => selected.includes(r.candidate.id));
   const unchecked = ranking ? ranking.totalCandidates - ranking.checkedCandidates : 0;
   const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
@@ -113,10 +122,25 @@ export function JobPage({ hiring, item, roles, openId, onSelect, onMove, onOpenA
 
       {tab === "details" && <JobDetailsTab hiring={hiring} item={item} />}
 
+      {tab !== "details" && people.length > 0 && (
+        <FilterBar
+          label="Search these people"
+          placeholder="Name, skill, location or referrer"
+          text={filters.text}
+          onText={(text) => setFilters({ ...filters, text })}
+          active={filtering}
+          onClear={() => setFilters(ALL_APPLICANTS)}
+        >
+          <LabelSelect label="Source" any="Any source" labels={{ ...SOURCE_LABEL, notApplied: "Hasn't applied" }} value={filters.source} onChange={(source) => setFilters({ ...filters, source })} />
+          <ListSelect label="Category" items={categories} value={filters.category} none="Any category" onChange={(id) => setFilters({ ...filters, category: id ?? "" })} />
+          <LabelSelect label="Seniority" any="Any seniority" labels={SENIORITY_LABEL} value={filters.seniority} onChange={(seniority) => setFilters({ ...filters, seniority })} />
+        </FilterBar>
+      )}
+
       {tab !== "details" && ranking && shown.length === 0 && !busy && (
         <div className="empty">
-          <p>{emptyText}</p>
-          {tab === "ranking" && unchecked > 0 && (
+          <p>{people.length > 0 ? "Nobody here matches these filters." : emptyText}</p>
+          {people.length === 0 && tab === "ranking" && unchecked > 0 && (
             <button type="button" className="primary" onClick={() => hiring.rank(topN)}>
               Find top candidates
             </button>
@@ -129,7 +153,7 @@ export function JobPage({ hiring, item, roles, openId, onSelect, onMove, onOpenA
           <div className="list-tools">
             <label className="check">
               <input type="checkbox" checked={chosen.length === shown.length} onChange={(e) => setSelected(e.target.checked ? shown.map((r) => r.candidate.id) : [])} />
-              Select all
+              {filtering ? `Select all ${shown.length} shown` : "Select all"}
             </label>
             <p className="legend" aria-hidden="true">
               <span className="cell met" /> Met

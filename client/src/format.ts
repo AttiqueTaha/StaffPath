@@ -19,7 +19,7 @@ export const JOB_STATUS_LABEL: Record<JobStatus, string> = { draft: "Draft", ope
 export const WORK_MODE_LABEL: Record<WorkMode, string> = { onSite: "On-site", remote: "Remote", hybrid: "Hybrid" };
 export const PAY_PERIOD_LABEL: Record<PayPeriod, string> = { hour: "per hour", month: "per month", year: "per year" };
 export const GROUP_LABEL: Record<CandidateGroup, string> = { applicants: "Applicants", referrals: "Referrals", library: "Library" };
-const SOURCE_LABEL: Record<ApplicationSource, string> = { applied: "Applied", referred: "Referred", library: "From the library" };
+export const SOURCE_LABEL: Record<ApplicationSource, string> = { applied: "Applied", referred: "Referred", library: "From the library" };
 
 // How someone came to a job. No application means they are only in the library.
 export const sourceText = (a: JobApplication | null) =>

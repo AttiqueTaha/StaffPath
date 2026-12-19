@@ -1,11 +1,16 @@
 import { matches } from "../filters";
 import type { Filters } from "../filters";
-import { SENIORITY_LABEL } from "../format";
+import { count, SENIORITY_LABEL } from "../format";
 import type { Hiring } from "../hooks/useHiring";
+import { LabelSelect } from "./LabelSelect";
+
+const MIN_YEARS = [1, 2, 3, 5, 8, 10];
 
 export function CandidateFilters({ hiring, filters, onFilters }: { hiring: Hiring; filters: Filters; onFilters: (filters: Filters) => void }) {
   const { candidates, lists } = hiring;
   const people = candidates.filter((c) => matches(c, { ...filters, categories: [] }));
+  // Categories nobody has would only make the list longer.
+  const used = lists.categories.filter((c) => filters.categories.includes(c.id) || candidates.some((p) => p.categoryId === c.id));
   const toggle = (id: string) =>
     onFilters({ ...filters, categories: filters.categories.includes(id) ? filters.categories.filter((x) => x !== id) : [...filters.categories, id] });
 
@@ -32,11 +37,14 @@ export function CandidateFilters({ hiring, filters, onFilters }: { hiring: Hirin
       </select>
 
       <label htmlFor="seniority">Seniority</label>
-      <select id="seniority" value={filters.seniority} onChange={(e) => onFilters({ ...filters, seniority: e.target.value as Filters["seniority"] })}>
-        <option value="">Any</option>
-        {Object.entries(SENIORITY_LABEL).map(([value, label]) => (
-          <option key={value} value={value}>
-            {label}
+      <LabelSelect id="seniority" any="Any" labels={SENIORITY_LABEL} value={filters.seniority} onChange={(seniority) => onFilters({ ...filters, seniority })} />
+
+      <label htmlFor="experience">Experience</label>
+      <select id="experience" value={filters.minYears} onChange={(e) => onFilters({ ...filters, minYears: Number(e.target.value) })}>
+        <option value={0}>Any</option>
+        {MIN_YEARS.map((n) => (
+          <option key={n} value={n}>
+            At least {count(n, "year")}
           </option>
         ))}
       </select>
@@ -50,8 +58,8 @@ export function CandidateFilters({ hiring, filters, onFilters }: { hiring: Hirin
         )}
       </h2>
       <ul className="categories">
-        {lists.categories.map((c) => option(c.id, c.name))}
-        {option("none", "No category")}
+        {used.map((c) => option(c.id, c.name))}
+        {(filters.categories.includes("none") || candidates.some((p) => !p.categoryId)) && option("none", "No category")}
       </ul>
     </div>
   );

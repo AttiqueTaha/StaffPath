@@ -25,6 +25,9 @@ export function JobFiltersPanel({ lists, filters, onFilters }: { lists: Lists; f
 
       <label htmlFor="job-department">Department</label>
       <ListSelect id="job-department" items={lists.departments} value={filters.department} none="All departments" onChange={(id) => onFilters({ ...filters, department: id ?? "" })} />
+
+      <label htmlFor="job-type">Job type</label>
+      <ListSelect id="job-type" items={lists.jobTypes} value={filters.jobType} none="All job types" onChange={(id) => onFilters({ ...filters, jobType: id ?? "" })} />
     </div>
   );
 }

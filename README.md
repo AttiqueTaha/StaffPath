@@ -20,6 +20,7 @@ Built with ASP.NET Core 10 in a Clean Architecture, React 19, SQLite and the Gem
 - **Hiring stages:** Shortlisted, Interview, Offer, Hired or Rejected with a reason, separately for each job.
 - **Interviews and notes:** plan interviews, collect feedback and ratings, and see a history of every decision.
 - **Sorting:** the AI suggests a category and a seniority for each resume. You can correct both, and filter candidates by several categories at once.
+- **Search and filters:** on jobs, candidates, the people in a job, company lists and users.
 - **Bulk actions:** change the stage, category, seniority or active status of many people, add them to a job at once, export them to Excel, or delete them.
 - **Assistant:** search, compare people and prepare interview questions by typing or speaking.
 - **Resume library:** reads scans, rejects identical files, and asks which to keep when a resume looks like an updated version.
