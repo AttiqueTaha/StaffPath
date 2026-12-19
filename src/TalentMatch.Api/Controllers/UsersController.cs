@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TalentMatch.Application.Abstractions;
 using TalentMatch.Application.Accounts;
+using TalentMatch.Application.Candidates;
 using TalentMatch.Domain;
 
 namespace TalentMatch.Api.Controllers;
@@ -38,4 +39,8 @@ public class UsersController(UserService service, IUserRepository users, IWebHos
     [HttpPost("demo")]
     public async Task<IActionResult> CreateDemoUsers(CancellationToken ct) =>
         env.IsDevelopment() ? Ok(await service.CreateDemoUsersAsync(ct)) : NotFound();
+
+    [HttpPost("demo/referrals")]
+    public async Task<IActionResult> CreateDemoReferrals([FromServices] DemoReferralService demo, CancellationToken ct) =>
+        env.IsDevelopment() ? Ok(new { added = await demo.AddAsync(ct) }) : NotFound();
 }

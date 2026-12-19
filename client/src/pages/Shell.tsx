@@ -193,7 +193,7 @@ function Recruiting({ user, onUserChanged, place, sidebar }: { user: User; onUse
         <CandidatesPage hiring={hiring} roles={user.roles} filters={filters} openId={open?.id ?? null} onSelect={select} onOpenAssistant={() => setAssistantOpen(true)} />
       )}
       {page === "my-work" && <MyWorkPage />}
-      {page === "users" && <UsersPage me={user} onMeChanged={onUserChanged} />}
+      {page === "users" && <UsersPage me={user} onMeChanged={onUserChanged} onDataChanged={() => void hiring.change(async () => {})} />}
 
       {open && (
         <CandidatePanel

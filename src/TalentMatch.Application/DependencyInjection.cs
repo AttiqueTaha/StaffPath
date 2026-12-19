@@ -24,6 +24,7 @@ public static class DependencyInjection
         .AddScoped<ChecklistReader>()
         .AddScoped<JobService>()
         .AddScoped<ApplicantService>()
+        .AddScoped<DemoReferralService>()
         .AddScoped<RankingService>()
         .AddScoped<HiringService>()
         .AddScoped<MyWorkService>()

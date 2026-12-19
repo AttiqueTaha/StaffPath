@@ -188,6 +188,30 @@ public sealed class ApplicantTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Someone_can_be_referred_without_a_job_and_waits_for_HR()
+    {
+        var job = await _client.CreateJobWithAsync();
+        var (employee, _) = await _app.AddUserAsync(_client, Role.Employee);
+        await (await employee.ReferAsync(null, Updated)).ShouldSucceedAsync();
+
+        var person = (await _client.PeopleAsync()).Single();
+        Assert.Equal("Test Employee", person.ReferredBy);
+        Assert.Empty((await employee.GetAsync<List<Referral>>("/api/my/referrals")).Single().Stages);
+        async Task<List<WaitingReferral>> Waiting() => (await _client.GetAsync<Dashboard>("/api/dashboard")).WaitingReferrals;
+        Assert.Equal((person.Id, "Amara Okafor", "Test Employee"), ((await Waiting()).Single().CandidateId, (await Waiting()).Single().Name, (await Waiting()).Single().ReferredBy));
+
+        // Sending the same file again without a job changes nothing and explains what to do.
+        var again = await employee.ReferAsync(null, Updated);
+        Assert.Equal(HttpStatusCode.BadRequest, again.StatusCode);
+        Assert.Contains("choose a job", await again.Content.ReadAsStringAsync());
+
+        await (await _client.PostAsync($"/api/jobs/{job.Id}/applicants", new { ids = new[] { person.Id } })).ShouldSucceedAsync();
+        Assert.Empty(await Waiting());
+        Assert.Equal(ApplicationSource.Referred, (await _client.SavedRankingAsync(job)).Results.Single().Application!.Source);
+        Assert.Equal(new ReferralStage("Engineer", Stage.New), (await employee.GetAsync<List<Referral>>("/api/my/referrals")).Single().Stages.Single());
+    }
+
+    [Fact]
     public async Task Someone_already_in_the_library_shows_who_referred_them_later()
     {
         await (await _client.UploadAsync("/api/candidates", Updated)).ShouldSucceedAsync();

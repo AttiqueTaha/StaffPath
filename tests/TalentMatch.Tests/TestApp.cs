@@ -113,8 +113,8 @@ public static class HttpExtensions
     public static Task<HttpResponseMessage> AddSampleAsync(this HttpClient client, string sample, Job? job = null) =>
         client.PostAsync($"/api/samples/{sample}{(job is null ? "" : $"?jobId={job.Id}")}", null);
 
-    public static Task<HttpResponseMessage> ReferAsync(this HttpClient client, Job job, string testFile) =>
-        client.PostAsync("/api/my/referrals", Pdf(testFile, ("jobId", job.Id)));
+    public static Task<HttpResponseMessage> ReferAsync(this HttpClient client, Job? job, string testFile) =>
+        client.PostAsync("/api/my/referrals", job is null ? Pdf(testFile) : Pdf(testFile, ("jobId", job.Id)));
 
     public static Task<List<Candidate>> PeopleAsync(this HttpClient client) => client.GetAsync<List<Candidate>>("/api/candidates");
 

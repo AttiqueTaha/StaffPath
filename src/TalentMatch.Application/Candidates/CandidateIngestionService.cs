@@ -40,7 +40,7 @@ public class CandidateIngestionService(
 
     private record Reading(CandidateProfile Profile, string? CategoryId, Seniority? Seniority);
 
-    // With an application, the person also joins that job's process and takes its category. Someone who
+    // With an application for a job, the person also joins that job's process and takes its category. Someone who
     // is already in the library joins it as they are, so their category isn't overwritten.
     public async Task<Candidate> IngestAsync(string fileName, Stream pdf, NewApplication? application, CancellationToken ct)
     {
@@ -83,7 +83,7 @@ public class CandidateIngestionService(
         var candidate = new CandidateDetail(
             new Candidate(
                 Guid.NewGuid().ToString("N"), fileName, DateTime.UtcNow, read.Profile, isScan, DuplicateOf: null,
-                ResumeRedactor.FirstEmail(text), application?.Job.CategoryId ?? read.CategoryId, IsActive: true, Seniority: read.Seniority),
+                ResumeRedactor.FirstEmail(text), application?.Job?.CategoryId ?? read.CategoryId, IsActive: true, Seniority: read.Seniority),
             text);
 
         // The early check above saves AI calls; this catches the same file uploaded twice at once.
@@ -94,8 +94,12 @@ public class CandidateIngestionService(
     private async Task<Candidate> AddKnownAsync(Candidate known, string fileName, NewApplication? application, CancellationToken ct)
     {
         if (application is null) throw new RejectedException($"{fileName} has already been added.");
-        if (await jobs.AddApplicantsAsync(application.Job.Id, [known.Id], application.Source, application.UserId, ct) == 0)
-            throw new RejectedException($"{fileName} has already been sent for {application.Job.Title}.");
+
+        // Credit for someone the company knew already only makes sense for a particular job.
+        if (application.Job is not { } job)
+            throw new RejectedException($"The company already has {fileName}. To refer this person, choose a job.");
+        if (await jobs.AddApplicantsAsync(job.Id, [known.Id], application.Source, application.UserId, ct) == 0)
+            throw new RejectedException($"{fileName} has already been sent for {job.Title}.");
         return known;
     }
 

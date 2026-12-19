@@ -5,12 +5,15 @@ namespace TalentMatch.Application.Accounts;
 // What an admin can do with accounts.
 public class UserService(IUserRepository users, IPasswordHasher passwords, ICurrentUser me, TimeProvider time)
 {
+    public const string DemoEmployee = "employee@demo.example";
+    public const string DemoManager = "manager@demo.example";
+
     private static readonly (string Name, string Email, Role Role)[] Demo =
     [
         ("Dana Admin", "admin@demo.example", Role.Admin),
-        ("Morgan Manager", "manager@demo.example", Role.HrManager),
+        ("Morgan Manager", DemoManager, Role.HrManager),
         ("Harper HR", "hr@demo.example", Role.Hr),
-        ("Emery Employee", "employee@demo.example", Role.Employee),
+        ("Emery Employee", DemoEmployee, Role.Employee),
     ];
 
     public async Task<UserView> CreateAsync(string name, string email, IEnumerable<Role> roles, string temporaryPassword, CancellationToken ct)

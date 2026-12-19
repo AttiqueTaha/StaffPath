@@ -29,7 +29,7 @@ public class MyWorkController(MyWorkService service) : ControllerBase
     // Says only that it worked: the profile the AI wrote is for the hiring team.
     [HttpPost("referrals")]
     [RequestSizeLimit(CandidatesController.MaxUploadBytes)]
-    public async Task<IActionResult> Refer(IFormFile file, [FromForm] string jobId, CancellationToken ct)
+    public async Task<IActionResult> Refer(IFormFile file, [FromForm] string? jobId, CancellationToken ct)
     {
         await using var stream = file.OpenReadStream();
         return await service.ReferAsync(jobId, CandidatesController.PdfName(file), stream, ct) ? NoContent() : NotFound();

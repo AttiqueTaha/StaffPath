@@ -6,6 +6,8 @@ import { UploadButton } from "../components/UploadButton";
 import { date, dateTime, errorText, STAGE_LABEL, WORK_MODE_LABEL, years } from "../format";
 import type { Interview, MyInterview, OpenJob, Referral } from "../types";
 
+const NO_JOB = "none";
+
 export function MyWorkPage() {
   const [interviews, setInterviews] = useState<Interview[]>([]);
   const [referrals, setReferrals] = useState<Referral[]>([]);
@@ -114,34 +116,31 @@ export function MyWorkPage() {
           <section>
             <h2>People I referred</h2>
             <p className="muted">Know someone good? Ask them first, then choose a job and upload their resume as a PDF. You can follow which stage they reach.</p>
-            {jobs.length === 0 ? (
-              <p>There are no open jobs right now.</p>
-            ) : (
-              <div className="stacked">
-                <label>
-                  For which job?
-                  <select value={job?.id ?? ""} disabled={busy} onChange={(e) => setJobId(e.target.value)}>
-                    <option value="">Choose a job</option>
-                    {jobs.map((j) => (
-                      <option key={j.id} value={j.id}>
-                        {j.title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {job && (
-                  <details>
-                    <summary>{[job.department, job.jobType, job.location, WORK_MODE_LABEL[job.workMode]].filter(Boolean).join(", ")}. Read the description</summary>
-                    <p className="description">{job.description}</p>
-                  </details>
-                )}
-                <UploadButton
-                  label={busy ? "Uploading…" : "Upload their resume"}
-                  disabled={busy || !job}
-                  onFiles={([file]) => void run(() => api.refer(job!.id, file), "Thank you. The hiring team can now see this resume.")}
-                />
-              </div>
-            )}
+            <div className="stacked">
+              <label>
+                For which job?
+                <select value={jobId} disabled={busy} onChange={(e) => setJobId(e.target.value)}>
+                  <option value="">Choose a job</option>
+                  {jobs.map((j) => (
+                    <option key={j.id} value={j.id}>
+                      {j.title}
+                    </option>
+                  ))}
+                  <option value={NO_JOB}>No specific job, let HR decide</option>
+                </select>
+              </label>
+              {job && (
+                <details>
+                  <summary>{[job.department, job.jobType, job.location, WORK_MODE_LABEL[job.workMode]].filter(Boolean).join(", ")}. Read the description</summary>
+                  <p className="description">{job.description}</p>
+                </details>
+              )}
+              <UploadButton
+                label={busy ? "Uploading…" : "Upload their resume"}
+                disabled={busy || (!job && jobId !== NO_JOB)}
+                onFiles={([file]) => void run(() => api.refer(job?.id ?? null, file), "Thank you. The hiring team can now see this resume.")}
+              />
+            </div>
             <ul className="lines">
               {referrals.map((r) => (
                 <li key={r.fileName + r.addedAt}>
@@ -149,7 +148,7 @@ export function MyWorkPage() {
                     <strong>{r.candidateName}</strong>
                     <span>Referred {date(r.addedAt)}</span>
                   </div>
-                  <span>{r.stages.length === 0 ? "Received" : r.stages.map((s) => `${s.jobTitle}: ${STAGE_LABEL[s.stage]}`).join(", ")}</span>
+                  <span>{r.stages.length === 0 ? "Waiting for HR to choose a job" : r.stages.map((s) => `${s.jobTitle}: ${STAGE_LABEL[s.stage]}`).join(", ")}</span>
                 </li>
               ))}
             </ul>

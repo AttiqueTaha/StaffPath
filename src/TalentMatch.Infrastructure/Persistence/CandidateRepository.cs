@@ -68,8 +68,8 @@ public class CandidateRepository(AppDatabase db) : ICandidateRepository
             await cmd.ExecuteNonQueryAsync(ct);
         }
 
-        if (application is not null)
-            await ApplicationRows.AddAsync(conn, tx, application.Job.Id, added.Id, application.Source, application.UserId, ct);
+        if (application is { Job: { } job })
+            await ApplicationRows.AddAsync(conn, tx, job.Id, added.Id, application.Source, application.UserId, ct);
 
         await tx.CommitAsync(ct);
         return added;

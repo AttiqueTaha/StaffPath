@@ -245,8 +245,11 @@ public sealed class AccountTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Demo_users_exist_only_in_development() =>
+    public async Task Demo_data_exists_only_in_development()
+    {
         Assert.Equal(HttpStatusCode.NotFound, await Status(_admin.PostAsync("/api/users/demo", null)));
+        Assert.Equal(HttpStatusCode.NotFound, await Status(_admin.PostAsync("/api/users/demo/referrals", null)));
+    }
 
     [Fact]
     public async Task A_missing_key_explains_how_to_set_one()

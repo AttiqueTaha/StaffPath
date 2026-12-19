@@ -33,9 +33,11 @@ public class MyWorkService(
 
     public Task<List<OpenJob>> ListOpenJobsAsync(CancellationToken ct) => applicants.ListOpenAsync(ct);
 
-    // False if there is no such job.
-    public async Task<bool> ReferAsync(string jobId, string fileName, Stream pdf, CancellationToken ct) =>
-        await applicants.ReferAsync(jobId, fileName, pdf, ct) is not null;
+    // Without a job, HR decides. False if there is no such job.
+    public async Task<bool> ReferAsync(string? jobId, string fileName, Stream pdf, CancellationToken ct) =>
+        (string.IsNullOrEmpty(jobId)
+            ? await applicants.ReferWithoutJobAsync(fileName, pdf, ct)
+            : await applicants.ReferAsync(jobId, fileName, pdf, ct)) is not null;
 
     private async Task<Interview?> FindMineAsync(string id, CancellationToken ct) =>
         (await hiring.ListAssignedInterviewsAsync(user.Id, ct)).FirstOrDefault(i => i.Id == id);

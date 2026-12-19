@@ -38,6 +38,10 @@ public class ApplicantService(
             .ToList();
     }
 
+    // For when an employee knows someone good but no open job fits. HR decides what to do with them.
+    public Task<Candidate> ReferWithoutJobAsync(string fileName, Stream pdf, CancellationToken ct) =>
+        ingestion.IngestAsync(fileName, pdf, new NewApplication(null, ApplicationSource.Referred, user.Id), ct);
+
     private async Task<Candidate?> SendAsync(string jobId, string fileName, Stream pdf, ApplicationSource source, CancellationToken ct)
     {
         if (await jobs.GetAsync(jobId, ct) is not { } job) return null;

@@ -6,15 +6,16 @@ import { FilterBar } from "../components/FilterBar";
 import { LabelSelect } from "../components/LabelSelect";
 import { RoleChoice } from "../components/RoleChoice";
 import { ALL_USERS, matchesUser } from "../filters";
-import { errorText, ROLE_LABEL } from "../format";
+import { count, errorText, ROLE_LABEL } from "../format";
 import type { Role, User } from "../types";
 
-export function UsersPage({ me, onMeChanged }: { me: User; onMeChanged: (me: User) => void }) {
+export function UsersPage({ me, onMeChanged, onDataChanged }: { me: User; onMeChanged: (me: User) => void; onDataChanged: () => void }) {
   const [users, setUsers] = useState<User[]>([]);
   const [demoAvailable, setDemoAvailable] = useState(false);
   const [demoPassword, setDemoPassword] = useState<string | null>(null);
   const [roles, setRoles] = useState<Role[]>(["employee"]);
   const [filters, setFilters] = useState(ALL_USERS);
+  const [referring, setReferring] = useState(false);
   const [editing, setEditing] = useState<User | null>(null);
   const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null);
 
@@ -52,6 +53,20 @@ export function UsersPage({ me, onMeChanged }: { me: User; onMeChanged: (me: Use
     if (u.id === me.id) onMeChanged(u);
     await load().catch(() => {});
     return null;
+  }
+
+  async function addReferrals() {
+    setReferring(true);
+    setMessage(null);
+    try {
+      const { added } = await api.createDemoReferrals();
+      setMessage({ text: added > 0 ? `${count(added, "demo referral")} added. See Candidates, the job and the Dashboard.` : "The demo referrals are already there.", isError: false });
+      onDataChanged();
+    } catch (e) {
+      setMessage({ text: errorText(e), isError: true });
+    } finally {
+      setReferring(false);
+    }
   }
 
   async function create(e: FormEvent<HTMLFormElement>) {
@@ -204,6 +219,13 @@ export function UsersPage({ me, onMeChanged }: { me: User; onMeChanged: (me: Use
                 They all use this password, shown only now: <code>{demoPassword}</code>
               </p>
             )}
+            <h2>Demo referrals</h2>
+            <p className="muted">
+              Adds three made-up people, referred by two demo users: two for your newest open job, and one without a job. Uses 3 AI requests. To remove them, filter Candidates by Referrals and delete them.
+            </p>
+            <button type="button" className="outline" disabled={referring} onClick={() => void addReferrals()}>
+              {referring ? "Reading resumes…" : "Add demo referrals"}
+            </button>
           </section>
         )}
       </div>

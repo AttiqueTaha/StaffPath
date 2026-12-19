@@ -200,6 +200,8 @@ export interface Dashboard {
   jobs: { jobId: string; title: string; status: JobStatus; stages: Partial<Record<Stage, number>> }[];
   upcoming: Interview[];
   awaitingFeedback: Interview[];
+  // Referred people who aren't on any job.
+  waitingReferrals: { candidateId: string; name: string; referredBy: string; addedAt: string }[];
 }
 
 export interface MyInterview {

@@ -24,7 +24,7 @@ Built with ASP.NET Core 10 in a Clean Architecture, React 19, SQLite and the Gem
 - **Bulk actions:** change the stage, category, seniority or active status of many people, add them to a job at once, export them to Excel, or delete them.
 - **Assistant:** search, compare people and prepare interview questions by typing or speaking.
 - **Resume library:** reads scans, rejects identical files, and asks which to keep when a resume looks like an updated version.
-- **Roles:** Admin, HR manager, HR and Employee, and one person can have several. Employees see only their own interviews and referrals, and choose an open job when they refer someone.
+- **Roles:** Admin, HR manager, HR and Employee, and one person can have several. Employees see only their own interviews and referrals, and choose an open job when they refer someone, or leave that to HR.
 - **Dashboard:** progress per open job, upcoming interviews and feedback that is still missing.
 
 ![The list of jobs with its filters](docs/images/jobs.png)
@@ -85,7 +85,7 @@ Then open http://localhost:5173:
 1. Create the admin account. Only the first visit offers this, and it asks for the setup code shown in the API window.
 2. On **Company lists**, choose a starter list for each tab, or type your own.
 3. On **Jobs**, choose **Use sample data**. It creates a job with eight made-up applicants and ranks them.
-4. To try the other roles, choose **Add demo users** on the **Users** page. It adds one account per role.
+4. To try the other roles, choose **Add demo users** on the **Users** page. It adds one account per role. **Add demo referrals** then adds three made-up people referred by them.
 
 Free Gemini keys have a per-minute limit. The app waits and retries when it reaches it, so the first run can take a minute or two.
 

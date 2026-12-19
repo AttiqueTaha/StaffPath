@@ -83,7 +83,13 @@ public class HiringRepository(AppDatabase db) : IHiringRepository
                 counts.Where(c => c.JobId == j.Id).ToDictionary(c => c.Stage, c => c.Count))).ToList(),
             await db.QueryAsync($"{InterviewQuery} WHERE i.StartsAt >= $now ORDER BY i.StartsAt LIMIT 10", ReadInterview, ct, ("$now", Stored(now))),
             await db.QueryAsync($"{InterviewQuery} WHERE i.StartsAt < $now AND i.Feedback = '' AND i.Rating IS NULL ORDER BY i.StartsAt DESC LIMIT 10",
-                ReadInterview, ct, ("$now", Stored(now))));
+                ReadInterview, ct, ("$now", Stored(now))),
+            await db.QueryAsync("""
+                SELECT c.Id, json_extract(c.ProfileJson, '$.name'), u.Name, c.UploadedAt FROM Candidates c JOIN Users u ON u.Id = c.ReferredById
+                WHERE c.IsActive = 1 AND NOT EXISTS (SELECT 1 FROM Applications a WHERE a.CandidateId = c.Id) ORDER BY c.UploadedAt
+                """,
+                r => new WaitingReferral(r.GetString(0), r.GetString(1), r.GetString(2),
+                    DateTime.Parse(r.GetString(3), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)), ct));
     }
 
     private static (string, object?)[] Values(InterviewDetails r) =>

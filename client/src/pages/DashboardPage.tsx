@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import { Messages } from "../components/Messages";
-import { count, dateTime, errorText, JOB_STATUS_LABEL, STAGE_LABEL, STAGES } from "../format";
+import { count, date, dateTime, errorText, JOB_STATUS_LABEL, STAGE_LABEL, STAGES } from "../format";
 import type { Hiring } from "../hooks/useHiring";
 import type { Dashboard, Interview } from "../types";
 
@@ -65,6 +65,23 @@ export function DashboardPage({ hiring, onOpenJob, onOpenCandidate }: Props) {
 
       {data && (
         <>
+          {data.waitingReferrals.length > 0 && (
+            <section>
+              <h2>Referrals waiting for a job</h2>
+              <p className="muted">Employees referred them without choosing a job. Open someone and choose a job, or mark them inactive.</p>
+              <ul className="lines">
+                {data.waitingReferrals.map((r) => (
+                  <li key={r.candidateId}>
+                    <button type="button" className="person" onClick={() => onOpenCandidate(r.candidateId)}>
+                      <strong>{r.name}</strong>
+                      <span>Referred by {r.referredBy}</span>
+                    </button>
+                    <span>{date(r.addedAt)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <section>
             <h2>Jobs</h2>
             {data.jobs.length === 0 ? (

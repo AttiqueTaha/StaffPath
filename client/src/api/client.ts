@@ -159,12 +159,14 @@ export const api = {
     request<void>("PUT", `/my/interviews/${id}/feedback`, { feedback, rating }),
   listMyReferrals: () => request<T.Referral[]>("GET", "/my/referrals"),
   listOpenJobs: () => request<T.OpenJob[]>("GET", "/my/jobs"),
-  refer: (jobId: string, file: File) => request<void>("POST", "/my/referrals", pdf(file, { jobId })),
+  // Without a job, HR decides.
+  refer: (jobId: string | null, file: File) => request<void>("POST", "/my/referrals", pdf(file, jobId ? { jobId } : {})),
 
   listUsers: () => request<{ users: T.User[]; demoAvailable: boolean }>("GET", "/users"),
   createUser: (user: { name: string; email: string; roles: T.Role[]; password: string }) => request<T.User>("POST", "/users", user),
   updateUser: (u: T.User) => request<void>("PUT", `/users/${u.id}`, { name: u.name, email: u.email, roles: u.roles, isActive: u.isActive }),
   deleteUser: (id: string) => request<void>("DELETE", `/users/${id}`),
   resetPassword: (id: string, password: string) => request<void>("PUT", `/users/${id}/password`, { password }),
+  createDemoReferrals: () => request<{ added: number }>("POST", "/users/demo/referrals"),
   createDemoUsers: () => request<{ password: string; users: T.User[] }>("POST", "/users/demo"),
 };
