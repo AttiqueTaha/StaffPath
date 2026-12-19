@@ -1,4 +1,4 @@
-namespace RagExample.Api.Services;
+namespace TalentMatch.Api.Services;
 
 // Groups whole lines into chunks of roughly chunkSizeWords, with overlap.
 //

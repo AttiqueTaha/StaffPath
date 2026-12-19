@@ -2,7 +2,7 @@ using System.Text;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
-namespace RagExample.Api.Services;
+namespace TalentMatch.Api.Services;
 
 public static class PdfTextExtractor
 {

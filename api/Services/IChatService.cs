@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace RagExample.Api.Services;
+namespace TalentMatch.Api.Services;
 
 // A tool the model is allowed to call. Parameters is a JSON Schema object describing
 // the function's arguments - this is what tells the model what it can pass and how.
@@ -31,9 +31,12 @@ public class ChatMessage
 
 // One request/response turn against a chat model that supports tool calling.
 // Implementations only know how to make a single turn - deciding whether and when to
-// run the tools the model asks for is RagChatService's job. That split is what lets
+// run the tools the model asks for is RecruitingAssistant's job. That split is what lets
 // the same agent loop run against a local model or a hosted one unchanged.
+//
+// requireToolCall makes the model answer with a tool call rather than text (see StructuredOutput).
 public interface IChatService
 {
-    Task<ChatMessage> ChatAsync(List<ChatMessage> messages, List<ToolDefinition> tools, CancellationToken ct = default);
+    Task<ChatMessage> ChatAsync(
+        List<ChatMessage> messages, List<ToolDefinition> tools, CancellationToken ct = default, bool requireToolCall = false);
 }

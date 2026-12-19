@@ -2,7 +2,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
 
-namespace RagExample.Api.Services;
+namespace TalentMatch.Api.Services;
 
 // Turns text into embedding vectors via the OpenAI-compatible /embeddings endpoint.
 // Like OpenAiCompatibleChatService there is nothing Google-specific in here - the same
@@ -26,10 +26,7 @@ public class OpenAiCompatibleEmbeddingService
         _model = config["Chat:EmbeddingModel"]
             ?? throw new InvalidOperationException("Chat:EmbeddingModel is not configured.");
 
-        var apiKey = config["Chat:ApiKey"]
-            ?? throw new InvalidOperationException(
-                "Chat:ApiKey is not configured. Set it with 'dotnet user-secrets set \"Chat:ApiKey\" \"<key>\"' " +
-                "so it stays out of source control.");
+        var apiKey = MissingApiKeyException.RequireKey(config);
 
         _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
     }

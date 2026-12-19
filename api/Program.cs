@@ -1,4 +1,4 @@
-using RagExample.Api.Services;
+using TalentMatch.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -40,11 +40,16 @@ builder.Services.AddHttpClient<OpenAiCompatibleEmbeddingService>(client =>
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ProviderErrorHandler>();
 
-builder.Services.AddSingleton<VectorStore>();
+builder.Services.AddSingleton<AppDatabase>();
+builder.Services.AddSingleton<CandidateStore>();
+builder.Services.AddSingleton<JobStore>();
 builder.Services.AddSingleton<ConversationStore>();
-builder.Services.AddScoped<IngestionService>();
+builder.Services.AddScoped<StructuredOutput>();
+builder.Services.AddScoped<CandidateIngestionService>();
+builder.Services.AddScoped<JobService>();
+builder.Services.AddScoped<RankingService>();
 builder.Services.AddScoped<AgentTools>();
-builder.Services.AddScoped<RagChatService>();
+builder.Services.AddScoped<RecruitingAssistant>();
 
 var app = builder.Build();
 
@@ -58,3 +63,6 @@ app.UseCors("AllowReactDev");
 app.MapControllers();
 
 app.Run();
+
+// Lets the integration tests start the app.
+public partial class Program;

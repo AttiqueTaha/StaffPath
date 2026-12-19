@@ -2,7 +2,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 
-namespace RagExample.Api.Services;
+namespace TalentMatch.Api.Services;
 
 // Talks to any hosted chat API that speaks the OpenAI /chat/completions format. Gemini,
 // Groq, Cerebras, OpenRouter and Together all expose one, so moving between them is a
@@ -26,21 +26,20 @@ public class OpenAiCompatibleChatService : IChatService
         _model = config["Chat:Model"]
             ?? throw new InvalidOperationException("Chat:Model is not configured.");
 
-        var apiKey = config["Chat:ApiKey"]
-            ?? throw new InvalidOperationException(
-                "Chat:ApiKey is not configured. Set it with 'dotnet user-secrets set \"Chat:ApiKey\" \"<key>\"' " +
-                "so it stays out of source control.");
+        var apiKey = MissingApiKeyException.RequireKey(config);
 
         _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
     }
 
-    public async Task<ChatMessage> ChatAsync(List<ChatMessage> messages, List<ToolDefinition> tools, CancellationToken ct = default)
+    public async Task<ChatMessage> ChatAsync(
+        List<ChatMessage> messages, List<ToolDefinition> tools, CancellationToken ct = default, bool requireToolCall = false)
     {
         var request = new
         {
             model = _model,
             messages = messages.Select(ToWireMessage),
             tools = tools.Select(ToWireTool),
+            tool_choice = requireToolCall ? "required" : "auto",
         };
 
         var response = await _http.PostAsJsonAsync("chat/completions", request, ct);
@@ -66,8 +65,7 @@ public class OpenAiCompatibleChatService : IChatService
                     : Guid.NewGuid().ToString("N");
 
                 var rawArguments = fn.TryGetProperty("arguments", out var a) ? a.GetString() : null;
-                using var arguments = JsonDocument.Parse(
-                    string.IsNullOrWhiteSpace(rawArguments) ? "{}" : rawArguments);
+                using var arguments = ParseArguments(rawArguments);
 
                 var providerExtra = t.TryGetProperty("extra_content", out var extra) ? extra.Clone() : (JsonElement?)null;
 
@@ -76,6 +74,18 @@ public class OpenAiCompatibleChatService : IChatService
         }
 
         return new ChatMessage { Role = "assistant", Content = content, ToolCalls = toolCalls };
+    }
+
+    private static JsonDocument ParseArguments(string? json)
+    {
+        try
+        {
+            return JsonDocument.Parse(string.IsNullOrWhiteSpace(json) ? "{}" : json);
+        }
+        catch (JsonException ex)
+        {
+            throw new ModelOutputException("The model sent tool arguments that aren't valid JSON.", ex);
+        }
     }
 
     private static object ToWireMessage(ChatMessage m) => m.Role switch

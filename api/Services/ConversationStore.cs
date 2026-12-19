@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace RagExample.Api.Services;
+namespace TalentMatch.Api.Services;
 
 // Per-conversation dialogue history, held in memory, so follow-up questions
 // ("what about the second one?") have something to refer back to.

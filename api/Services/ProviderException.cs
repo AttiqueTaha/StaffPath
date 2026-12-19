@@ -1,6 +1,6 @@
 using System.Net;
 
-namespace RagExample.Api.Services;
+namespace TalentMatch.Api.Services;
 
 // A failed call to the chat/embedding provider, carrying what the error handler and the retry
 // handler need to react correctly: the HTTP status (inherited) and whether the failure was a
@@ -31,4 +31,13 @@ public class ProviderException(string message, HttpStatusCode status, bool daily
             response.StatusCode,
             response.StatusCode == HttpStatusCode.TooManyRequests && IsDailyQuota(body));
     }
+}
+
+// The first thing anyone who clones the project meets, so the message says exactly what to do.
+public class MissingApiKeyException() : Exception(
+    "No AI provider key is set. In the project folder, run: " +
+    "dotnet user-secrets set \"Chat:ApiKey\" \"<your-key>\" --project api. Then restart the API.")
+{
+    public static string RequireKey(IConfiguration config) =>
+        config["Chat:ApiKey"] is { } key && !string.IsNullOrWhiteSpace(key) ? key : throw new MissingApiKeyException();
 }

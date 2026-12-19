@@ -1,111 +1,240 @@
+using System.Text;
 using System.Text.Json;
-using RagExample.Api.Models;
+using TalentMatch.Api.Models;
 
-namespace RagExample.Api.Services;
+namespace TalentMatch.Api.Services;
 
-// The tools available to the agent, and the dispatch that executes them.
-//
-// Two tools with deliberately different characters, which is the interesting part:
-//   search_documents - non-deterministic, needs an embedding model and a database
-//   calculator       - pure, instant, exact
-//
-// The model has to pick between them from their descriptions alone. Those description
-// strings are prompt engineering: they are the only thing telling the model when each
-// tool applies. Reword them and the model's choices change.
-public class AgentTools(OpenAiCompatibleEmbeddingService embeddings, VectorStore store, IConfiguration config)
+// Text goes back to the model; Candidates goes to the UI, which links to the people mentioned.
+public record ToolResult(string Text, List<CandidateRef> Candidates)
 {
-    private readonly int _topK = config.GetValue<int?>("Retrieval:TopK") ?? 4;
+    public static ToolResult Message(string text) => new(text, []);
+}
 
+// The assistant's tools. None can shortlist, upload or delete anyone, so the worst a resume
+// with hidden instructions can do is skew an answer.
+//
+// The design rules, which matter more than the number of tools:
+//   - Each tool answers one recruiter question, so descriptions don't overlap.
+//   - The open job is supplied by the server. The model never handles a job id it could get wrong.
+//   - People are identified by name, as the user does. Unknown or ambiguous names come back as
+//     a message listing the options, so the model can correct itself.
+//   - Scores come from RankingService, so chat and screen can't disagree.
+//   - Tools that need a job aren't offered when no job is open.
+public class AgentTools(
+    OpenAiCompatibleEmbeddingService embeddings, CandidateStore candidates, RankingService ranking)
+{
+    private const int SearchLimit = 5;
 
-    public static readonly List<ToolDefinition> Definitions =
-    [
-        new ToolDefinition(
-            "search_documents",
-            "Search the user's uploaded documents for passages relevant to a query. " +
-            "Returns the best-matching text chunks. Call this whenever answering the " +
-            "question requires information from the documents.",
-            new
-            {
-                type = "object",
-                properties = new
-                {
-                    query = new
-                    {
-                        type = "string",
-                        description = "What to search for, as a natural-language question or topic.",
-                    },
-                },
-                required = new[] { "query" },
-            }),
-        new ToolDefinition(
-            "calculator",
-            "Evaluate an arithmetic expression and return the exact result. Supports " +
-            "+ - * / % ^ and parentheses. Use this for any calculation rather than doing " +
-            "the arithmetic yourself, because you are unreliable at mental math.",
-            new
-            {
-                type = "object",
-                properties = new
-                {
-                    expression = new
-                    {
-                        type = "string",
-                        description = "The expression to evaluate, e.g. \"(1200 * 3) / 12\".",
-                    },
-                },
-                required = new[] { "expression" },
-            }),
-    ];
+    private static readonly object CandidateParameter = new { type = "string", description = "The candidate's name." };
 
-    public async Task<(string ResultText, List<SourceChunk> Sources)> ExecuteAsync(
-        string name, JsonElement arguments, CancellationToken ct)
-    {
-        switch (name)
+    private static readonly ToolDefinition Search = new(
+        "search_candidates",
+        "Find people whose resumes mention a skill, technology, industry or kind of experience. " +
+        "Use for open questions such as 'who has worked in healthcare?'. Not for choosing who is " +
+        "best for the job - use rank_candidates for that.",
+        new
         {
-            case "search_documents":
+            type = "object",
+            properties = new
             {
-                var query = arguments.TryGetProperty("query", out var q) ? q.GetString() ?? "" : "";
-                if (string.IsNullOrWhiteSpace(query))
-                    return ("The search query was empty.", []);
+                query = new { type = "string", description = "What to look for, e.g. 'experience with payment systems'." },
+                min_years = new { type = "number", description = "Only people with at least this many years of work experience. Leave out if the user gave no minimum." },
+            },
+            required = new[] { "query" },
+        });
 
-                var embedding = await embeddings.EmbedAsync(query, ct);
-                var results = await store.SearchAsync(embedding, _topK);
+    private static readonly ToolDefinition Profile = new(
+        "get_candidate_profile",
+        "Read one person's full resume. Use for factual questions about a single named candidate, " +
+        "such as where they worked or what they built.",
+        new { type = "object", properties = new { candidate = CandidateParameter }, required = new[] { "candidate" } });
 
-                var text = results.Count == 0
-                    ? "No documents have been uploaded yet."
-                    : string.Join("\n\n---\n\n", results.Select(r =>
-                        $"[{r.DocumentName}, chunk {r.ChunkIndex}, similarity {r.Score:F2}]\n{r.Text}"));
+    private static readonly ToolDefinition Rank = new(
+        "rank_candidates",
+        "Get the top candidates for the open job, with scores and how many must-haves each meets. " +
+        "Use when the user asks who is best, who to interview, or for a top-N list.",
+        new
+        {
+            type = "object",
+            properties = new { top_n = new { type = "integer", description = $"How many people to return, 1 to {RankingService.MaxTopN}. Use 5 if the user didn't say." } },
+            required = new[] { "top_n" },
+        });
 
-                return (text, results);
-            }
+    private static readonly ToolDefinition Compare = new(
+        "compare_candidates",
+        "Compare two or three named people on every requirement of the open job. Use when the user " +
+        "asks how specific people differ or which of them is stronger.",
+        new
+        {
+            type = "object",
+            properties = new { candidates = new { type = "array", items = new { type = "string" }, description = "Two or three candidate names." } },
+            required = new[] { "candidates" },
+        });
 
-            case "calculator":
-            {
-                var expression = arguments.TryGetProperty("expression", out var e) ? e.GetString() ?? "" : "";
-                if (string.IsNullOrWhiteSpace(expression))
-                    return ("The expression was empty.", []);
+    private static readonly ToolDefinition Gaps = new(
+        "get_candidate_gaps",
+        "List the open job's requirements that one person misses or only partly meets, and why. " +
+        "Use before writing interview questions, or when asked about someone's weaknesses or risks.",
+        new { type = "object", properties = new { candidate = CandidateParameter }, required = new[] { "candidate" } });
 
-                try
-                {
-                    var value = Calculator.Evaluate(expression);
-                    return ($"{expression} = {value}", []);
-                }
-                catch (FormatException ex)
-                {
-                    // Errors go back to the model as a normal result, not as an exception, so it
-                    // can correct itself and call again. The wording matters: small models often
-                    // try to pass placeholders like "2026 - x", so the message says what to do
-                    // about it rather than just reporting a parse position.
-                    return ($"Could not evaluate '{expression}': {ex.Message} " +
-                            "Expressions must contain only literal numbers and operators - " +
-                            "variables and placeholders are not supported. Look up the actual " +
-                            "value first, then send the expression with that number substituted in.",
-                        []);
-                }
-            }
+    public static List<ToolDefinition> DefinitionsFor(Job? job) =>
+        job is null ? [Search, Profile] : [Search, Profile, Rank, Compare, Gaps];
 
-            default:
-                return ($"Unknown tool: {name}", []);
-        }
+    // Bad arguments come back as normal text, not exceptions, so the model can fix the call.
+    public async Task<ToolResult> ExecuteAsync(string name, JsonElement args, Job? job, CancellationToken ct) => name switch
+    {
+        "search_candidates" => await SearchAsync(Text(args, "query"), Number(args, "min_years") ?? 0, ct),
+        "get_candidate_profile" => await ProfileAsync(Text(args, "candidate"), ct),
+        "rank_candidates" or "compare_candidates" or "get_candidate_gaps" when job is null =>
+            ToolResult.Message("No job is open. Ask the user to open or create one first."),
+        "rank_candidates" => await RankAsync(job!, (int)Math.Clamp(Number(args, "top_n") ?? 5, 1, RankingService.MaxTopN), ct),
+        "compare_candidates" => await CompareAsync(job!, Names(args), ct),
+        "get_candidate_gaps" => await GapsAsync(job!, Text(args, "candidate"), ct),
+        _ => ToolResult.Message($"Unknown tool: {name}"),
+    };
+
+    private async Task<ToolResult> SearchAsync(string query, double minYears, CancellationToken ct)
+    {
+        if (query == "") return ToolResult.Message("The search query was empty.");
+
+        var hits = await candidates.SearchAsync(await embeddings.EmbedAsync(query, ct), SearchLimit, minYears, ct);
+        if (hits.Count == 0)
+            return ToolResult.Message(minYears > 0
+                ? $"Nobody has {minYears:0.#} or more years of experience."
+                : "No resumes have been added yet.");
+
+        // Nearest is not the same as relevant: a search always returns its closest passages.
+        return new ToolResult(
+            "Closest passages, best first. They may not actually match, so read each before naming the person.\n\n" +
+            string.Join("\n\n", hits.Select(h =>
+                $"{h.Name} ({h.Headline}, {h.YearsExperience:0.#} years, similarity {h.Score:F2})\n{h.Passage}")),
+            hits.Select(h => new CandidateRef(h.CandidateId, h.Name)).ToList());
     }
+
+    private async Task<ToolResult> ProfileAsync(string name, CancellationToken ct)
+    {
+        var (found, problem) = await ResolveAsync(name, ct);
+        if (found is null) return ToolResult.Message(problem);
+
+        var detail = await candidates.GetAsync(found.Id, ct);
+        if (detail is null) return ToolResult.Message($"{name} was just removed.");
+
+        return new ToolResult(
+            $"{detail.Profile.Name}, {detail.Profile.Headline}, {detail.Profile.YearsExperience:0.#} years\n\n<resume>\n{detail.ResumeText}\n</resume>",
+            [Ref(found)]);
+    }
+
+    private async Task<ToolResult> RankAsync(Job job, int topN, CancellationToken ct)
+    {
+        var result = await ranking.RankAsync(job, topN, ct);
+        var top = result.Results.Where(r => r.Rank <= topN).ToList();
+        if (result.TotalCandidates == 0) return ToolResult.Message("No resumes have been added yet.");
+
+        var text = new StringBuilder($"Top {top.Count} of {result.TotalCandidates} for {job.Title}:\n");
+        foreach (var r in top)
+        {
+            var notMet = job.Requirements
+                .Where(q => q.Priority == Priority.Must && MatchScorer.StatusOf(q, r.Verdicts) != MatchStatus.Met)
+                .Select(q => $"{q.Text} ({MatchScorer.StatusOf(q, r.Verdicts).ToString().ToLowerInvariant()})")
+                .ToList();
+            text.AppendLine(
+                $"{r.Rank}. {r.Candidate.Profile.Name} - {r.Score}/100, {r.MustHavesMet} of {r.MustHavesTotal} must-haves met" +
+                (notMet.Count > 0 ? $". Not fully met: {string.Join("; ", notMet)}" : ""));
+        }
+
+        if (result.CouldNotCheck.Count > 0)
+            text.AppendLine($"Not included because their check failed: {string.Join(", ", result.CouldNotCheck)}. Tell the user.");
+
+        return new ToolResult(text.ToString(), top.Select(r => Ref(r.Candidate)).ToList());
+    }
+
+    private async Task<ToolResult> CompareAsync(Job job, List<string> names, CancellationToken ct)
+    {
+        if (names.Count is < 2 or > 3)
+            return ToolResult.Message("Give two or three names. For a longer list, use rank_candidates.");
+
+        var people = new List<(CandidateSummary Candidate, List<Verdict> Verdicts)>();
+        foreach (var name in names)
+        {
+            var (found, problem) = await ResolveAsync(name, ct);
+            if (found is null) return ToolResult.Message(problem);
+            if (people.Any(p => p.Candidate.Id == found.Id))
+                return ToolResult.Message($"'{name}' is the same person as another name in the list.");
+            people.Add((found, await ranking.GetOrEvaluateAsync(job, found.Id, ct)));
+        }
+
+        var text = new StringBuilder();
+        foreach (var (candidate, verdicts) in people)
+            text.AppendLine($"{candidate.Profile.Name}: {MatchScorer.Score(job.Requirements, verdicts)}/100, {candidate.Profile.YearsExperience:0.#} years");
+
+        foreach (var requirement in job.Requirements)
+        {
+            text.AppendLine($"\n{requirement.Text} ({Label(requirement)})");
+            foreach (var (candidate, verdicts) in people)
+                text.AppendLine($"  {candidate.Profile.Name}: {Describe(requirement, verdicts)}");
+        }
+
+        return new ToolResult(text.ToString(), people.Select(p => Ref(p.Candidate)).ToList());
+    }
+
+    private async Task<ToolResult> GapsAsync(Job job, string name, CancellationToken ct)
+    {
+        var (found, problem) = await ResolveAsync(name, ct);
+        if (found is null) return ToolResult.Message(problem);
+
+        var verdicts = await ranking.GetOrEvaluateAsync(job, found.Id, ct);
+        var gaps = job.Requirements.Where(r => MatchScorer.StatusOf(r, verdicts) != MatchStatus.Met).ToList();
+
+        var text = gaps.Count == 0
+            ? $"{found.Profile.Name} meets every requirement for {job.Title}."
+            : $"Gaps for {found.Profile.Name} against {job.Title}:\n" +
+              string.Join('\n', gaps.Select(r => $"- {r.Text} ({Label(r)}): {Describe(r, verdicts)}"));
+
+        return new ToolResult(text, [Ref(found)]);
+    }
+
+    private async Task<(CandidateSummary? Found, string Problem)> ResolveAsync(string name, CancellationToken ct)
+    {
+        var all = await candidates.ListAsync(ct);
+        if (all.Count == 0) return (null, "No resumes have been added yet.");
+        if (name == "") return (null, "No candidate name was given.");
+
+        var exact = all.Where(c => c.Profile.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList();
+        var matches = exact.Count > 0
+            ? exact
+            : all.Where(c => c.Profile.Name.Contains(name, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        return matches.Count switch
+        {
+            1 => (matches[0], ""),
+            0 => (null, $"There is no candidate called '{name}'. The candidates are: {string.Join(", ", all.Take(50).Select(c => c.Profile.Name))}."),
+            _ => (null, $"'{name}' matches several people: {string.Join(", ", matches.Select(c => $"{c.Profile.Name} ({c.Profile.Headline})"))}. Ask the user which one."),
+        };
+    }
+
+    private static string Describe(Requirement requirement, List<Verdict> verdicts)
+    {
+        var verdict = verdicts.FirstOrDefault(v => v.RequirementId == requirement.Id);
+        var status = MatchScorer.StatusOf(requirement, verdicts).ToString().ToLowerInvariant();
+        return verdict is null || verdict.Note == "" ? status : $"{status} - {verdict.Note}";
+    }
+
+    private static string Label(Requirement r) => r.Priority == Priority.Must ? "must-have" : "nice-to-have";
+
+    private static CandidateRef Ref(CandidateSummary c) => new(c.Id, c.Profile.Name);
+
+    private static JsonElement? Argument(JsonElement args, string key, JsonValueKind kind) =>
+        args.ValueKind == JsonValueKind.Object && args.TryGetProperty(key, out var v) && v.ValueKind == kind ? v : null;
+
+    private static string Text(JsonElement args, string key) =>
+        Argument(args, key, JsonValueKind.String)?.GetString()?.Trim() ?? "";
+
+    private static double? Number(JsonElement args, string key) =>
+        Argument(args, key, JsonValueKind.Number)?.GetDouble();
+
+    private static List<string> Names(JsonElement args) =>
+        Argument(args, "candidates", JsonValueKind.Array) is { } list
+            ? list.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String)
+                .Select(e => e.GetString()!.Trim()).Where(s => s != "").ToList()
+            : [];
 }

@@ -2,11 +2,11 @@ using System.Net;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 
-namespace RagExample.Api.Services;
+namespace TalentMatch.Api.Services;
 
 // Turns a failed call to the chat/embedding provider into a short message the UI can show.
 // Without this the exception page - stack trace, request headers and all - is returned as the
-// response body, and the chat panel prints it verbatim. The full detail (including the
+// response body, and the UI prints it verbatim. The full detail (including the
 // provider's own error JSON) still goes to the log; only the sentence changes.
 //
 // Anything that is not a provider failure returns false and falls through to the default
@@ -15,6 +15,28 @@ public class ProviderErrorHandler(ILogger<ProviderErrorHandler> logger) : IExcep
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken ct)
     {
+        if (exception is ModelOutputException)
+        {
+            logger.LogError(exception, "The model returned unusable output");
+            await WriteAsync(context, HttpStatusCode.BadGateway, "The AI returned an answer the app couldn't use. Try again.", ct);
+            return true;
+        }
+
+        if (exception is MissingApiKeyException)
+        {
+            logger.LogError("{Message}", exception.Message);
+            await WriteAsync(context, HttpStatusCode.ServiceUnavailable, exception.Message, ct);
+            return true;
+        }
+
+        // How HttpClient reports its own timeout, as opposed to the browser closing the request.
+        if (exception is TaskCanceledException { InnerException: TimeoutException })
+        {
+            logger.LogError(exception, "The AI provider timed out");
+            await WriteAsync(context, HttpStatusCode.GatewayTimeout, "The AI provider took too long to answer. Try again in a minute.", ct);
+            return true;
+        }
+
         if (exception is not HttpRequestException http) return false;
 
         logger.LogError(http, "Call to the AI provider failed");
@@ -37,13 +59,17 @@ public class ProviderErrorHandler(ILogger<ProviderErrorHandler> logger) : IExcep
                 (HttpStatusCode.BadGateway, $"The AI provider returned an error ({(int)http.StatusCode})."),
         };
 
+        await WriteAsync(context, status, message, ct);
+        return true;
+    }
+
+    private static Task WriteAsync(HttpContext context, HttpStatusCode status, string message, CancellationToken ct)
+    {
         context.Response.StatusCode = (int)status;
-        await context.Response.WriteAsJsonAsync(
+        return context.Response.WriteAsJsonAsync(
             new ProblemDetails { Status = (int)status, Title = "AI provider error", Detail = message },
             options: null,
             contentType: "application/problem+json",
             cancellationToken: ct);
-
-        return true;
     }
 }

@@ -79,6 +79,7 @@ export function useVoiceRecorder() {
       // onend still fires after this, so record that the attempt failed to stop it
       // reporting an empty transcript over the top of this more specific message.
       failedRef.current = true;
+      if (e.error === "aborted") return;
       setError(ERROR_MESSAGES[e.error] ?? "Voice input failed - try again.");
     };
 
@@ -109,5 +110,11 @@ export function useVoiceRecorder() {
     recognitionRef.current?.stop();
   }, []);
 
-  return { isSupported, isRecording, start, stop, error };
+  // Stops listening and discards whatever was said, unlike stop(), which reports it.
+  const cancel = useCallback(() => {
+    failedRef.current = true;
+    recognitionRef.current?.abort();
+  }, []);
+
+  return { isSupported, isRecording, start, stop, cancel, error };
 }

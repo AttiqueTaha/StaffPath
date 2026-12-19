@@ -1,0 +1,16 @@
+Senior .NET Backend Engineer
+We are looking for a senior backend engineer to build the services behind our order and payment platform. You will design APIs, own them in production and help raise the standard of engineering across the team.
+
+What you need:
+- 5+ years of professional experience with C#
+- Strong experience building REST APIs with ASP.NET Core
+- Solid SQL skills with PostgreSQL or SQL Server, including query tuning
+- Experience running services on Azure
+- A habit of writing automated tests
+
+Nice to have:
+- Docker and Kubernetes
+- Event-driven systems using a message broker such as RabbitMQ, Kafka or Azure Service Bus
+- CI/CD pipelines
+- Experience mentoring other engineers
+- Background in payments or financial services

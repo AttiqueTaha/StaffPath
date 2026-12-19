@@ -1,6 +1,6 @@
 using System.Net;
 
-namespace RagExample.Api.Services;
+namespace TalentMatch.Api.Services;
 
 // Retries requests the provider rejected for reasons that usually pass on their own:
 // 429 (rate limit) and 502/503/504 (overloaded or briefly down). Hosted models spike -
@@ -14,9 +14,9 @@ namespace RagExample.Api.Services;
 // attempt; a streamed one-shot body would not survive a second send.
 public class RetryTransientHandler(ILogger<RetryTransientHandler> logger) : DelegatingHandler
 {
-    private const int MaxAttempts = 5;
-    private static readonly TimeSpan BaseDelay = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan MaxDelay = TimeSpan.FromSeconds(15);
+    private const int MaxAttempts = 6;
+    private static readonly TimeSpan BaseDelay = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan MaxDelay = TimeSpan.FromSeconds(30);
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
@@ -66,7 +66,8 @@ public class RetryTransientHandler(ILogger<RetryTransientHandler> logger) : Dele
         if (requested is { } wait && wait > TimeSpan.Zero)
             return wait < MaxDelay ? wait : MaxDelay;
 
-        // 1s, 2s, 4s, 8s, plus jitter so concurrent requests don't retry in lockstep.
+        // 2s, 4s, 8s, 16s, 30s: a minute in total, long enough for a per-minute free-tier limit to
+        // clear. Jitter stops concurrent requests retrying in lockstep.
         var backoff = BaseDelay * Math.Pow(2, attempt - 1);
         var jitter = TimeSpan.FromMilliseconds(Random.Shared.Next(0, 250));
         var delay = backoff + jitter;

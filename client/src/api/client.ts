@@ -1,48 +1,62 @@
-import type { ChatResponse, DocumentSummary } from "../types";
+import type { Candidate, CandidateDetail, ChatResponse, Job, Ranking, Requirement, SampleSet } from "../types";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:5263";
 
-// The API reports failures as RFC 7807 problem details ({ title, detail, status }), but a few
-// endpoints still return a bare string (e.g. "Only PDF files are supported."). Prefer the
-// human-readable `detail` when there is one, and fall back to the raw body otherwise.
+// The API reports failures as RFC 7807 problem details ({ title, detail, status }) or as a bare
+// string such as "Give the job a title.". Anything else, such as a framework 500, has no text
+// worth showing, so it gets a generic message.
 async function errorMessage(res: Response): Promise<string> {
   const text = await res.text();
   try {
-    const body = JSON.parse(text);
-    if (body && typeof body === "object" && typeof body.detail === "string") return body.detail;
+    const body: unknown = JSON.parse(text);
+    if (typeof body === "string") return body;
+    if (body && typeof body === "object" && "detail" in body && typeof body.detail === "string") return body.detail;
   } catch {
-    // not JSON - use the text as-is
+    if (text && text.length < 300) return text;
   }
-  return text || `Request failed with status ${res.status}`;
+  return `Something went wrong on the server (error ${res.status}).`;
 }
 
-async function handle<T>(res: Response): Promise<T> {
+async function request<T>(method: string, path: string, body?: object | FormData): Promise<T> {
+  const isForm = body instanceof FormData;
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}/api${path}`, {
+      method,
+      headers: body && !isForm ? { "Content-Type": "application/json" } : undefined,
+      body: body && (isForm ? body : JSON.stringify(body)),
+    });
+  } catch {
+    throw new Error("Can't reach the server. Check that the API is running.");
+  }
   if (!res.ok) throw new Error(await errorMessage(res));
-  return res.json() as Promise<T>;
+  return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
-export function listDocuments(): Promise<DocumentSummary[]> {
-  return fetch(`${API_BASE}/api/documents`).then((r) => handle(r));
-}
+export const api = {
+  listCandidates: () => request<Candidate[]>("GET", "/candidates"),
+  getCandidate: (id: string) => request<CandidateDetail>("GET", `/candidates/${id}`),
+  deleteCandidate: (id: string) => request<void>("DELETE", `/candidates/${id}`),
+  uploadResume: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<Candidate>("POST", "/candidates", form);
+  },
 
-export function uploadDocument(file: File): Promise<DocumentSummary> {
-  const formData = new FormData();
-  formData.append("file", file);
-  return fetch(`${API_BASE}/api/documents`, {
-    method: "POST",
-    body: formData,
-  }).then((r) => handle(r));
-}
+  getSamples: () => request<SampleSet>("GET", "/samples"),
+  addSample: (name: string) => request<Candidate>("POST", `/samples/${encodeURIComponent(name)}`),
 
-export function askQuestion(question: string, conversationId: string | null): Promise<ChatResponse> {
-  return fetch(`${API_BASE}/api/chat`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question, conversationId }),
-  }).then((r) => handle(r));
-}
+  listJobs: () => request<Job[]>("GET", "/jobs"),
+  createJob: (title: string, description: string) => request<Job>("POST", "/jobs", { title, description }),
+  deleteJob: (id: string) => request<void>("DELETE", `/jobs/${id}`),
+  updateRequirements: (id: string, requirements: Requirement[]) =>
+    request<Job>("PUT", `/jobs/${id}/requirements`, { requirements }),
 
-export async function deleteDocument(id: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/documents/${id}`, { method: "DELETE" });
-  if (!res.ok) throw new Error(`Failed to delete document (status ${res.status})`);
-}
+  savedRanking: (jobId: string, topN: number) => request<Ranking>("GET", `/jobs/${jobId}/ranking?topN=${topN}`),
+  rank: (jobId: string, topN: number) => request<Ranking>("POST", `/jobs/${jobId}/ranking`, { topN }),
+  setShortlisted: (jobId: string, candidateId: string, on: boolean) =>
+    request<void>(on ? "PUT" : "DELETE", `/jobs/${jobId}/shortlist/${candidateId}`),
+
+  ask: (question: string, jobId: string | null, conversationId: string | null) =>
+    request<ChatResponse>("POST", "/chat", { question, jobId, conversationId }),
+};
