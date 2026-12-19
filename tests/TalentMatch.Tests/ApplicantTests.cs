@@ -165,6 +165,29 @@ public sealed class ApplicantTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_referral_added_to_another_job_stays_a_referral()
+    {
+        var first = await _client.CreateJobAsync(new JobDetails("First", Description));
+        var second = await _client.CreateJobAsync(new JobDetails("Second", Description));
+        var third = await _client.CreateJobAsync(new JobDetails("Third", Description));
+        var (employee, _) = await _app.AddUserAsync(_client, Role.Employee);
+        await (await employee.ReferAsync(first, Updated)).ShouldSucceedAsync();
+        var id = (await _client.PeopleAsync()).Single().Id;
+
+        await (await _client.PostAsync($"/api/jobs/{second.Id}/applicants", new { ids = new[] { id } })).ShouldSucceedAsync();
+        await (await _client.MoveAsync(third, Stage.Shortlisted, null, id)).ShouldSucceedAsync();
+
+        foreach (var job in new[] { first, second, third })
+        {
+            var application = (await _client.SavedRankingAsync(job)).Results.Single().Application!;
+            Assert.Equal((ApplicationSource.Referred, "Test Employee"), (application.Source, application.ReferredBy));
+        }
+
+        var stages = (await employee.GetAsync<List<Referral>>("/api/my/referrals")).Single().Stages.OrderBy(s => s.JobTitle);
+        Assert.Equal([new("First", Stage.New), new("Second", Stage.New), new("Third", Stage.Shortlisted)], stages);
+    }
+
+    [Fact]
     public async Task Someone_already_in_the_library_shows_who_referred_them_later()
     {
         await (await _client.UploadAsync("/api/candidates", Updated)).ShouldSucceedAsync();

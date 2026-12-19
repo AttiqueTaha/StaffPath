@@ -23,9 +23,11 @@ type Tab = "match" | "record" | "resume";
 // Rendered with key={candidate.id}, so its state starts fresh for each person.
 export function CandidatePanel({ candidate, inJob, hiring, user, onMove, onClose }: Props) {
   const [tab, setTab] = useState<Tab>("match");
+  const [addedTo, setAddedTo] = useState<string | null>(null);
   const { profile } = candidate;
   const { job, lists } = hiring;
   const application = inJob?.application ?? null;
+  const otherJobs = hiring.jobs.filter((j) => j.acceptsPeople && j.job.id !== job?.id);
   const checked = inJob !== null && inJob.score !== null;
 
   const tabs: [Tab, string][] = [["match", checked ? "Evidence" : "Profile"], ["record", "Activity"], ["resume", "Resume"]];
@@ -88,6 +90,29 @@ export function CandidatePanel({ candidate, inJob, hiring, user, onMove, onClose
         </div>
       )}
       {application?.rejectReason && <p className="warning">Rejected: {application.rejectReason}</p>}
+
+      {otherJobs.length > 0 && (
+        <label className="other-job">
+          {job ? "Better for another job?" : "Add to a job"}
+          <select
+            value=""
+            disabled={hiring.busy !== null}
+            onChange={(e) => {
+              const target = otherJobs.find((j) => j.job.id === e.target.value)!.job;
+              setAddedTo(null);
+              void hiring.addToJob(target.id, [candidate.id]).then((ok) => ok && setAddedTo(target.title));
+            }}
+          >
+            <option value="">Choose a job…</option>
+            {otherJobs.map(({ job: j }) => (
+              <option key={j.id} value={j.id}>
+                {j.title}
+              </option>
+            ))}
+          </select>
+          <span role="status">{addedTo && `Added to ${addedTo}.`}</span>
+        </label>
+      )}
 
       <div className="tabs" role="group" aria-label="Candidate view">
         {tabs.map(([id, label]) => (

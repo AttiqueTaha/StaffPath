@@ -47,7 +47,7 @@ The database file stores its version. When a newer app opens an older file, it f
 
 **Status.** Draft, Open, On hold or Closed. Only an open job whose closing date hasn't passed accepts new people. People already in the process can still be moved in any status.
 
-**Applicants.** A row in `Applications` means someone is in the job's process, and its `Source` says how they got there: they applied, an employee referred them, or they came from the library. Moving someone from the library to any stage adds the row. One person can be in several jobs, with a separate stage in each.
+**Applicants.** A row in `Applications` means someone is in the job's process, and its `Source` says how they got there: they applied, an employee referred them, or they came from the library. Moving someone from the library to any stage adds the row. One person can be in several jobs, with a separate stage in each. Someone an employee referred stays a referral when HR adds them to another job.
 
 **Categories.** A new resume uploaded to a job takes the job's category. Someone already in the library keeps theirs, whichever job they are added to.
 

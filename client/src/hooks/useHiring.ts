@@ -176,7 +176,12 @@ export function useHiring() {
     setStage: (targetJob: string, ids: string[], stage: Stage, reason: string | null = null) =>
       change(() => api.setStage(targetJob, ids, stage, reason)),
 
-    addToJob: (targetJob: string, ids: string[]) => change(() => api.addApplicants(targetJob, ids)),
+    // They stay on any job they are on already.
+    addToJob: (targetJob: string, ids: string[]) =>
+      change(async () => {
+        const { added } = await api.addApplicants(targetJob, ids);
+        if (added === 0) throw new Error(ids.length === 1 ? "This person is already on that job." : "All of them are already on that job.");
+      }),
 
     removeFromJob: (targetJob: string, ids: string[]) =>
       change(async () => {

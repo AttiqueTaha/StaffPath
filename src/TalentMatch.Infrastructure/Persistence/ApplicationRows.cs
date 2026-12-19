@@ -6,6 +6,9 @@ namespace TalentMatch.Infrastructure.Persistence;
 // that do this inside a larger transaction.
 internal static class ApplicationRows
 {
+    // Someone an employee referred before stays a referral when HR adds them to another job, so the
+    // employee keeps the credit and can follow them there.
+    //
     // False if they were in it already, or the job or person no longer exists.
     public static async Task<bool> AddAsync(
         SqliteConnection conn, SqliteTransaction tx, string jobId, string candidateId, ApplicationSource source, string userId, CancellationToken ct)
@@ -13,10 +16,15 @@ internal static class ApplicationRows
         var at = DateTime.UtcNow.ToString("o");
         await using var add = AppDatabase.Command(conn, """
             INSERT OR IGNORE INTO Applications (JobId, CandidateId, Stage, Source, AppliedAt, ReferredById)
-            SELECT j.Id, c.Id, 'New', $source, $at, $referrer FROM Jobs j, Candidates c WHERE j.Id = $job AND c.Id = $candidate
+            SELECT JobId, CandidateId, 'New', CASE WHEN $source = 'Library' AND Referrer IS NOT NULL THEN 'Referred' ELSE $source END, $at, Referrer
+            FROM (SELECT j.Id AS JobId, c.Id AS CandidateId, CASE $source
+                    WHEN 'Referred' THEN $user
+                    WHEN 'Library' THEN COALESCE(c.ReferredById, (SELECT a.ReferredById FROM Applications a
+                        WHERE a.CandidateId = c.Id AND a.ReferredById IS NOT NULL ORDER BY a.AppliedAt LIMIT 1))
+                END AS Referrer
+                FROM Jobs j, Candidates c WHERE j.Id = $job AND c.Id = $candidate)
             """,
-            ("$job", jobId), ("$candidate", candidateId), ("$source", source.ToString()), ("$at", at),
-            ("$referrer", source == ApplicationSource.Referred ? userId : null));
+            ("$job", jobId), ("$candidate", candidateId), ("$source", source.ToString()), ("$at", at), ("$user", userId));
         add.Transaction = tx;
         if (await add.ExecuteNonQueryAsync(ct) == 0) return false;
 

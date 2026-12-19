@@ -319,6 +319,9 @@ a.primary { text-decoration: none; display: inline-block; }
 .entries .note .text-button { margin-left: 4px; padding: 0 4px; }
 .feedback { white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; border-radius: 6px; padding: 8px 11px; margin-top: 6px !important; }
 .plan { margin-top: 10px; }
+.other-job { display: grid; gap: 4px; margin-top: 14px; font-size: 14px; font-weight: 600; }
+.other-job select { font-weight: 400; }
+.other-job span { color: var(--teal); }
 .for-job .muted { font-weight: 400; font-size: 14px; }
 .for-job { font-weight: 650; margin-top: 18px !important; }
 .score-line { display: flex; align-items: center; gap: 12px; margin-top: 4px; }

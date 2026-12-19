@@ -18,7 +18,7 @@ interface Props {
 export function BulkBar({ hiring, roles, ids, onDone, exportName, onJob }: Props) {
   if (ids.length === 0) return null;
   const { lists, jobs, candidates, busy } = hiring;
-  const openJobs = jobs.filter((j) => j.acceptsPeople);
+  const openJobs = jobs.filter((j) => j.acceptsPeople && j.job.id !== onJob?.id);
 
   const apply = async (work: () => Promise<unknown>) => {
     if (await hiring.change(work)) onDone();
@@ -65,14 +65,14 @@ export function BulkBar({ hiring, roles, ids, onDone, exportName, onJob }: Props
           ))}
         </select>
       )}
-      {!onJob && openJobs.length > 0 && (
+      {openJobs.length > 0 && (
         <select
           aria-label="Add selected to a job"
           value=""
           disabled={busy !== null}
           onChange={(e) => void hiring.addToJob(e.target.value, ids).then((ok) => ok && onDone())}
         >
-          <option value="">Add to job…</option>
+          <option value="">{onJob ? "Also add to…" : "Add to job…"}</option>
           {openJobs.map(({ job }) => (
             <option key={job.id} value={job.id}>
               {job.title}
