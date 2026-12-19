@@ -17,7 +17,7 @@ public sealed class HiringTests : IAsyncLifetime
         return Task.CompletedTask;
     }
 
-    private Task<List<Candidate>> People() => _client.GetAsync<List<Candidate>>("/api/candidates");
+    private Task<List<Candidate>> People() => _client.PeopleAsync();
 
     [Fact]
     public async Task The_same_resume_is_only_added_once_even_when_sent_twice_at_once()
@@ -35,7 +35,8 @@ public sealed class HiringTests : IAsyncLifetime
         var ranking = await _client.RankAsync(await _client.CreateJobWithAsync(Amara, Diego));
 
         Assert.Equal(["Diego Santamaria"], ranking.CouldNotCheck);
-        Assert.Equal(["Amara Okafor"], ranking.Results.Select(r => r.Candidate.Profile.Name));
+        Assert.Equal(["Amara Okafor"], ranking.Results.Where(r => r.Rank is not null).Select(r => r.Candidate.Profile.Name));
+        Assert.Null(ranking.Results.Single(r => r.Candidate.Profile.Name == "Diego Santamaria").Score);
     }
 
     [Fact]
@@ -57,13 +58,11 @@ public sealed class HiringTests : IAsyncLifetime
     {
         var job = await _client.CreateJobWithAsync(Amara, Diego);
         var last = (await _client.RankAsync(job)).Results[^1];
-        Assert.Single((await _client.SavedRankingAsync(job, 1)).Results);
-
         await (await _client.MoveAsync(job, Stage.Shortlisted, null, last.Candidate.Id)).ShouldSucceedAsync();
 
         var results = (await _client.SavedRankingAsync(job, 1)).Results;
         Assert.Equal([1, 2], results.Select(r => r.Rank));
-        Assert.Equal(Stage.Shortlisted, results[1].Stage);
+        Assert.Equal(Stage.Shortlisted, results[1].Application!.Stage);
     }
 
     [Fact]
@@ -78,8 +77,8 @@ public sealed class HiringTests : IAsyncLifetime
         var ranking = await _client.SavedRankingAsync(job, 1);
         Assert.Equal(1, ranking.TotalCandidates);
         Assert.NotEqual(first.Candidate.Id, ranking.Results.Single(r => r.Rank == 1).Candidate.Id);
-        var rejected = ranking.Results.Single(r => r.Stage == Stage.Rejected);
-        Assert.Equal((null, "Not enough Kafka"), (rejected.Rank, rejected.RejectReason));
+        var rejected = ranking.Results.Single(r => r.Application!.Stage == Stage.Rejected);
+        Assert.Equal((null, "Not enough Kafka"), (rejected.Rank, rejected.Application!.RejectReason));
     }
 
     [Fact]
@@ -92,31 +91,11 @@ public sealed class HiringTests : IAsyncLifetime
         Assert.Equal(1, (await _client.RankAsync(job)).TotalCandidates);
 
         await (await _client.MoveAsync(job, Stage.Shortlisted, null, ids)).ShouldSucceedAsync();
-        Assert.Equal(3, (await _client.SavedRankingAsync(job)).Results.Count(r => r.Stage == Stage.Shortlisted));
+        Assert.Equal(3, (await _client.SavedRankingAsync(job)).Results.Count(r => r.Application!.Stage == Stage.Shortlisted));
 
         await (await _client.PostAsync("/api/candidates/delete", new { ids })).ShouldSucceedAsync();
         Assert.Empty(await People());
         Assert.Empty((await _client.SavedRankingAsync(job)).Results);
-    }
-
-    [Fact]
-    public async Task New_resumes_get_a_category_and_a_job_can_be_limited_to_one()
-    {
-        var job = await _client.CreateJobWithAsync(Amara);
-        _app.Ai.Category = "Java";
-        await (await _client.PostAsync($"/api/samples/{Diego}", null)).ShouldSucceedAsync();
-
-        var java = (await _client.GetAsync<List<Category>>("/api/categories")).Single(c => c.Name == "Java");
-        await (await _client.PutAsync($"/api/jobs/{job.Id}/category", new { categoryId = java.Id })).ShouldSucceedAsync();
-        Assert.Equal(["Diego Santamaria"], (await _client.RankAsync(job)).Results.Select(r => r.Candidate.Profile.Name));
-
-        // Deleting a category keeps its people. They can then be sorted again.
-        await (await _client.DeleteAsync($"/api/categories/{java.Id}")).ShouldSucceedAsync();
-        Assert.Single(await People(), c => c.CategoryId is null);
-        var added = await (await _client.PostAsync("/api/categories", new { name = "Java" })).ReadAsync<Category>();
-        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsync("/api/categories", new { name = "JAVA" })).StatusCode);
-        await (await _client.PostAsync("/api/candidates/categorize", null)).ShouldSucceedAsync();
-        Assert.Single(await People(), c => c.CategoryId == added.Id);
     }
 
     [Fact]
@@ -127,15 +106,15 @@ public sealed class HiringTests : IAsyncLifetime
         var interview = new { candidateId, startsAt = "2030-01-15T10:30" };
 
         await (await _client.PostAsync($"/api/jobs/{job.Id}/interviews", interview)).ShouldSucceedAsync();
-        Assert.Equal(Stage.Interview, (await _client.SavedRankingAsync(job)).Results.Single().Stage);
+        Assert.Equal(Stage.Interview, (await _client.SavedRankingAsync(job)).Results.Single().Application!.Stage);
 
         await (await _client.MoveAsync(job, Stage.Offer, null, candidateId)).ShouldSucceedAsync();
         await (await _client.PostAsync($"/api/jobs/{job.Id}/interviews", interview)).ShouldSucceedAsync();
-        Assert.Equal(Stage.Offer, (await _client.SavedRankingAsync(job)).Results.Single().Stage);
+        Assert.Equal(Stage.Offer, (await _client.SavedRankingAsync(job)).Results.Single().Application!.Stage);
 
         var record = await _client.GetAsync<HiringRecord>($"/api/candidates/{candidateId}/record");
         Assert.Equal(new DateTime(2030, 1, 15, 10, 30, 0), record.Interviews[0].StartsAt);
-        Assert.Equal(["Moved to Offer", "Moved to Interview"], record.Timeline.Select(t => t.Text));
+        Assert.Equal(["Moved to Offer", "Moved to Interview", "Resume added to the job"], record.Timeline.Select(t => t.Text));
         Assert.All(record.Timeline, t => Assert.Equal("Ada Admin", t.AuthorName));
 
         var dashboard = await _client.GetAsync<Dashboard>("/api/dashboard");
@@ -156,7 +135,7 @@ public sealed class HiringTests : IAsyncLifetime
         await (await _client.PostAsync($"/api/candidates/{newer.Id}/duplicate", new { keep = "new" })).ShouldSucceedAsync();
 
         var kept = (await _client.SavedRankingAsync(job)).Results.Single();
-        Assert.Equal((newer.Id, Stage.Shortlisted, null), (kept.Candidate.Id, kept.Stage, kept.Score));
+        Assert.Equal((newer.Id, Stage.Shortlisted, null), (kept.Candidate.Id, kept.Application!.Stage, kept.Score));
         Assert.Contains((await _client.GetAsync<HiringRecord>($"/api/candidates/{newer.Id}/record")).Timeline, t => t.Text == "Great call");
     }
 
@@ -197,12 +176,18 @@ public sealed class HiringTests : IAsyncLifetime
             await conn.OpenAsync();
             var cmd = conn.CreateCommand();
             cmd.CommandText = $"""
-                DROP TABLE Interviews; DROP TABLE Timeline; DROP TABLE Applications;
+                DROP TABLE Interviews; DROP TABLE Timeline; DROP TABLE Applications; DROP TABLE JobBudgets; DROP TABLE JobEvents;
+                DROP TABLE Jobs; DROP TABLE Evaluations;
+                CREATE TABLE Jobs (Id TEXT PRIMARY KEY, Title TEXT NOT NULL, Description TEXT NOT NULL, CreatedAt TEXT NOT NULL, RequirementsJson TEXT NOT NULL);
+                CREATE TABLE Evaluations (JobId TEXT NOT NULL REFERENCES Jobs(Id) ON DELETE CASCADE,
+                    CandidateId TEXT NOT NULL REFERENCES Candidates(Id) ON DELETE CASCADE, VerdictsJson TEXT NOT NULL, PRIMARY KEY (JobId, CandidateId));
+                INSERT INTO Jobs VALUES ('{job.Id}', 'Engineer', 'Old', '2026-01-01T00:00:00Z', '[]');
                 ALTER TABLE Candidates DROP COLUMN DuplicateOf; ALTER TABLE Candidates DROP COLUMN IsScan;
                 ALTER TABLE Candidates DROP COLUMN Email; ALTER TABLE Candidates DROP COLUMN IsActive;
                 ALTER TABLE Candidates DROP COLUMN CategoryId; ALTER TABLE Candidates DROP COLUMN ReferredById;
-                ALTER TABLE Jobs DROP COLUMN CategoryId;
-                DROP TABLE Categories; DROP TABLE RefreshTokens; DROP TABLE Users;
+                ALTER TABLE Candidates DROP COLUMN Seniority;
+                DROP TABLE Categories; DROP TABLE Departments; DROP TABLE JobTypes; DROP TABLE RefreshTokens; DROP TABLE UserRoles; DROP TABLE Users;
+                PRAGMA user_version = 0;
                 CREATE TABLE Shortlist (JobId TEXT NOT NULL, CandidateId TEXT NOT NULL, PRIMARY KEY (JobId, CandidateId));
                 INSERT INTO Shortlist VALUES ('{job.Id}', '{amara.Id}');
                 """;
@@ -211,12 +196,12 @@ public sealed class HiringTests : IAsyncLifetime
 
         await using var upgraded = _app.Create();
         var client = upgraded.CreateClient();
-        await SignInAsync(client, await client.PostAsync("/api/auth/setup", new { name = "Ada", email = "a@example.com", password = Password }));
+        await SignInAsync(client, await client.PostAsync("/api/auth/setup", new { code = SetupCodeOf(upgraded), name = "Ada", email = "a@example.com", password = Password }));
 
         var people = await client.GetAsync<List<Candidate>>("/api/candidates");
         Assert.Equal(amara.Id, people.Single(c => c.FileName != Amara).DuplicateOf);
         Assert.All(people, c => Assert.Equal((true, "amara.okafor@example.com"), (c.IsActive, c.Email)));
-        Assert.Equal(Stage.Shortlisted, (await client.SavedRankingAsync(job)).Results.Single().Stage);
-        Assert.NotEmpty(await client.GetAsync<List<Category>>("/api/categories"));
+        Assert.Equal(Stage.Shortlisted, (await client.SavedRankingAsync(job)).Results.Single().Application!.Stage);
+        Assert.Single(Directory.GetFiles(Path.Combine(Path.GetDirectoryName(_app.Database)!, "backups")));
     }
 }

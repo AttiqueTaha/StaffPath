@@ -1,9 +1,37 @@
 namespace TalentMatch.Domain;
 
-// CategoryId limits the job to candidates in that category. Null means everyone.
+// CategoryId is the kind of work, and the part of the library the job can rank. Null means any.
+// The maximum budget is stored separately: see JobBudget.
 public record Job(
     string Id, string Title, string Description, DateTime CreatedAt, List<Requirement> Requirements, string? CategoryId)
 {
-    public bool IsOpenTo(Candidate candidate, Stage stage) =>
-        candidate.IsActive && stage != Stage.Rejected && (CategoryId is null || CategoryId == candidate.CategoryId);
+    public static readonly IReadOnlyList<CandidateGroup> DefaultGroups = [CandidateGroup.Applicants, CandidateGroup.Referrals];
+
+    public Seniority? Seniority { get; init; }
+    public string? DepartmentId { get; init; }
+    public string? Location { get; init; }
+    public WorkMode WorkMode { get; init; }
+    public string? JobTypeId { get; init; }
+    public string? Hours { get; init; }
+    public int Openings { get; init; } = 1;
+
+    // The last day people can be added.
+    public DateOnly? ClosingDate { get; init; }
+    public string? HiringManagerId { get; init; }
+    public JobStatus Status { get; init; } = JobStatus.Open;
+    public IReadOnlyList<CandidateGroup> RankedGroups { get; init; } = DefaultGroups;
+
+    public bool AcceptsPeople(DateOnly today) => Status == JobStatus.Open && !(ClosingDate < today);
+
+    // A null application means the person isn't in this job's process.
+    public bool Ranks(Candidate candidate, JobApplication? application) =>
+        candidate.IsActive && application?.Stage != Stage.Rejected && RankedGroups.Contains(GroupOf(application))
+        && (application is not null || CategoryId is null || CategoryId == candidate.CategoryId);
+
+    private static CandidateGroup GroupOf(JobApplication? application) => application?.Source switch
+    {
+        null => CandidateGroup.Library,
+        ApplicationSource.Referred => CandidateGroup.Referrals,
+        _ => CandidateGroup.Applicants,
+    };
 }

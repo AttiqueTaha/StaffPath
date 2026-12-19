@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import { Evidence } from "../components/Evidence";
 import { FeedbackForm } from "../components/FeedbackForm";
-import { date, dateTime, errorText, STAGE_LABEL, years } from "../format";
-import type { Interview, MyInterview, Referral } from "../types";
+import { UploadButton } from "../components/UploadButton";
+import { date, dateTime, errorText, STAGE_LABEL, WORK_MODE_LABEL, years } from "../format";
+import type { Interview, MyInterview, OpenJob, Referral } from "../types";
 
 export function MyWorkPage() {
   const [interviews, setInterviews] = useState<Interview[]>([]);
@@ -11,12 +12,15 @@ export function MyWorkPage() {
   const [open, setOpen] = useState<MyInterview | null>(null);
   const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
+  const [jobs, setJobs] = useState<OpenJob[]>([]);
+  const [jobId, setJobId] = useState("");
+  const job = jobs.find((j) => j.id === jobId);
 
   const fail = (e: unknown) => setMessage({ text: errorText(e), isError: true });
 
   const load = () =>
-    Promise.all([api.listMyInterviews(), api.listMyReferrals()]).then(([i, r]) => {
+    Promise.all([api.listMyInterviews(), api.listMyReferrals(), api.listOpenJobs()]).then(([i, r, j]) => {
+      setJobs(j);
       setInterviews(i);
       setReferrals(r);
     });
@@ -109,22 +113,35 @@ export function MyWorkPage() {
           </section>
           <section>
             <h2>People I referred</h2>
-            <p className="muted">Know someone good? Ask them first, then upload their resume as a PDF. You can follow which stage they reach.</p>
-            <button type="button" className="primary" disabled={busy} onClick={() => fileInput.current?.click()}>
-              {busy ? "Uploading…" : "Refer someone"}
-            </button>
-            <input
-              ref={fileInput}
-              type="file"
-              accept="application/pdf,.pdf"
-              hidden
-              aria-label="Upload a referral's resume"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (file) void run(() => api.refer(file), "Thank you. The hiring team can now see this resume.");
-              }}
-            />
+            <p className="muted">Know someone good? Ask them first, then choose a job and upload their resume as a PDF. You can follow which stage they reach.</p>
+            {jobs.length === 0 ? (
+              <p>There are no open jobs right now.</p>
+            ) : (
+              <div className="stacked">
+                <label>
+                  For which job?
+                  <select value={job?.id ?? ""} disabled={busy} onChange={(e) => setJobId(e.target.value)}>
+                    <option value="">Choose a job</option>
+                    {jobs.map((j) => (
+                      <option key={j.id} value={j.id}>
+                        {j.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {job && (
+                  <details>
+                    <summary>{[job.department, job.jobType, job.location, WORK_MODE_LABEL[job.workMode]].filter(Boolean).join(", ")}. Read the description</summary>
+                    <p className="description">{job.description}</p>
+                  </details>
+                )}
+                <UploadButton
+                  label={busy ? "Uploading…" : "Upload their resume"}
+                  disabled={busy || !job}
+                  onFiles={([file]) => void run(() => api.refer(job!.id, file), "Thank you. The hiring team can now see this resume.")}
+                />
+              </div>
+            )}
             <ul className="lines">
               {referrals.map((r) => (
                 <li key={r.fileName + r.addedAt}>

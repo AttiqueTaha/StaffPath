@@ -5,32 +5,58 @@ namespace TalentMatch.Infrastructure.Persistence;
 
 public class UserRepository(AppDatabase db) : IUserRepository
 {
-    private const string Columns = "Id, Name, Email, Role, IsActive, MustChangePassword, PasswordHash, SessionVersion, CreatedAt";
+    private const string Columns = "Id, Name, Email, IsActive, MustChangePassword, PasswordHash, SessionVersion, CreatedAt";
+    private const string Select = $"SELECT {Columns}, (SELECT group_concat(Role) FROM UserRoles WHERE UserId = Users.Id) FROM Users";
 
     public async Task<bool> AnyAsync(CancellationToken ct) =>
         (await db.QueryAsync("SELECT 1 FROM Users LIMIT 1", r => r.GetInt32(0), ct)).Count > 0;
 
     public Task<List<User>> ListAsync(CancellationToken ct) =>
-        db.QueryAsync($"SELECT {Columns} FROM Users ORDER BY Name", Read, ct);
+        db.QueryAsync($"{Select} ORDER BY Name", Read, ct);
 
     public async Task<User?> GetAsync(string id, CancellationToken ct) =>
-        (await db.QueryAsync($"SELECT {Columns} FROM Users WHERE Id = $id", Read, ct, ("$id", id))).FirstOrDefault();
+        (await db.QueryAsync($"{Select} WHERE Id = $id", Read, ct, ("$id", id))).FirstOrDefault();
 
     public async Task<User?> FindByEmailAsync(string email, CancellationToken ct) =>
-        (await db.QueryAsync($"SELECT {Columns} FROM Users WHERE Email = $email", Read, ct, ("$email", email))).FirstOrDefault();
+        (await db.QueryAsync($"{Select} WHERE Email = $email", Read, ct, ("$email", email))).FirstOrDefault();
 
-    public async Task<bool> TryAddAsync(User user, bool onlyIfFirst, CancellationToken ct) => await db.ExecuteAsync($"""
+    public Task<bool> TryAddAsync(User user, bool onlyIfFirst, CancellationToken ct) => SaveAsync(user, $"""
         INSERT OR IGNORE INTO Users ({Columns})
-        SELECT $id, $name, $email, $role, $active, $mustChange, $hash, $version, $created
+        SELECT $id, $name, $email, $active, $mustChange, $hash, $version, $created
         WHERE $onlyIfFirst = 0 OR NOT EXISTS (SELECT 1 FROM Users)
-        """, ct, [("$onlyIfFirst", onlyIfFirst), .. Values(user)]) > 0;
+        """, ct, ("$onlyIfFirst", onlyIfFirst));
 
-    public async Task<bool> TryUpdateAsync(User user, CancellationToken ct) => await db.ExecuteAsync("""
-        UPDATE Users SET Name = $name, Role = $role, IsActive = $active, MustChangePassword = $mustChange,
-            PasswordHash = $hash, SessionVersion = $version
-        WHERE Id = $id AND (($role = 'Admin' AND $active = 1)
-            OR EXISTS (SELECT 1 FROM Users WHERE Id <> $id AND Role = 'Admin' AND IsActive = 1))
-        """, ct, Values(user)) > 0;
+    public Task<bool> TryUpdateAsync(User user, CancellationToken ct) => SaveAsync(user, """
+        UPDATE Users SET Name = $name, IsActive = $active, MustChangePassword = $mustChange, PasswordHash = $hash, SessionVersion = $version
+        WHERE Id = $id
+        """, ct);
+
+    // Undone if nothing was saved, or if it would leave no active admin.
+    private async Task<bool> SaveAsync(User user, string sql, CancellationToken ct, params (string, object?)[] extra)
+    {
+        await using var conn = await db.OpenAsync(ct);
+        await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct);
+
+        if (await Run(sql, [.. extra, .. Values(user)]) == 0) return false;
+        await Run("DELETE FROM UserRoles WHERE UserId = $id", ("$id", user.Id));
+        foreach (var role in user.Roles)
+            await Run("INSERT INTO UserRoles (UserId, Role) VALUES ($id, $role)", ("$id", user.Id), ("$role", role.ToString()));
+
+        await using var admins = AppDatabase.Command(conn,
+            "SELECT 1 FROM Users JOIN UserRoles ON UserId = Id WHERE Role = 'Admin' AND IsActive = 1 LIMIT 1");
+        admins.Transaction = tx;
+        if (await admins.ExecuteScalarAsync(ct) is null) return false;
+
+        await tx.CommitAsync(ct);
+        return true;
+
+        async Task<int> Run(string statement, params (string, object?)[] args)
+        {
+            await using var cmd = AppDatabase.Command(conn, statement, args);
+            cmd.Transaction = tx;
+            return await cmd.ExecuteNonQueryAsync(ct);
+        }
+    }
 
     // Old tokens are cleared here because this runs at every sign-in.
     public Task SaveRefreshTokenAsync(string tokenHash, string userId, DateTime expiresAt, CancellationToken ct) => db.ExecuteAsync("""
@@ -68,7 +94,7 @@ public class UserRepository(AppDatabase db) : IUserRepository
 
     private static (string, object?)[] Values(User u) =>
     [
-        ("$id", u.Id), ("$name", u.Name), ("$email", u.Email), ("$role", u.Role.ToString()), ("$active", u.IsActive),
+        ("$id", u.Id), ("$name", u.Name), ("$email", u.Email), ("$active", u.IsActive),
         ("$mustChange", u.MustChangePassword), ("$hash", u.PasswordHash), ("$version", u.SessionVersion), ("$created", Stored(u.CreatedAt)),
     ];
 
@@ -77,6 +103,6 @@ public class UserRepository(AppDatabase db) : IUserRepository
     private static DateTime Parse(string s) => DateTime.Parse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
 
     private static User Read(SqliteDataReader r) => new(
-        r.GetString(0), r.GetString(1), r.GetString(2), Enum.Parse<Role>(r.GetString(3)),
-        r.GetBoolean(4), r.GetBoolean(5), r.GetString(6), r.GetString(7), Parse(r.GetString(8)));
+        r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(8).Split(',').Select(Enum.Parse<Role>).Order().ToList(),
+        r.GetBoolean(3), r.GetBoolean(4), r.GetString(5), r.GetString(6), Parse(r.GetString(7)));
 }

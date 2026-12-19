@@ -1,5 +1,7 @@
 using TalentMatch.Api;
 using TalentMatch.Application;
+using TalentMatch.Application.Abstractions;
+using TalentMatch.Application.Accounts;
 using TalentMatch.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -29,6 +31,12 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+
+// Opens the database now, so a failed upgrade stops the start instead of the first visitor.
+if (!await app.Services.GetRequiredService<IUserRepository>().AnyAsync(default))
+    app.Logger.LogWarning(
+        "No accounts yet. To create the admin account, open the app and enter this setup code: {SetupCode}",
+        app.Services.GetRequiredService<SetupCode>().Value);
 
 app.Run();
 

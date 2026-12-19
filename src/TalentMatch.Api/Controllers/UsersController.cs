@@ -20,11 +20,11 @@ public class UsersController(UserService service, IUserRepository users, IWebHos
 
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateUserRequest r, CancellationToken ct) =>
-        Ok(await service.CreateAsync(r.Name, r.Email, r.Role, r.Password, ct));
+        Ok(await service.CreateAsync(r.Name, r.Email, r.Roles, r.Password, ct));
 
     [HttpPut("{id}")]
     public async Task<IActionResult> Update(string id, [FromBody] UpdateUserRequest r, CancellationToken ct) =>
-        await service.UpdateAsync(id, r.Name, r.Role, r.IsActive, ct) ? NoContent() : NotFound();
+        await service.UpdateAsync(id, r.Name, r.Roles, r.IsActive, ct) ? NoContent() : NotFound();
 
     [HttpPut("{id}/password")]
     public async Task<IActionResult> ResetPassword(string id, [FromBody] ResetPasswordRequest r, CancellationToken ct) =>

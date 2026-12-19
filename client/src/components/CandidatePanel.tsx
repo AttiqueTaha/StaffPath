@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
-import { addedOn, errorText, years } from "../format";
+import { addedOn, errorText, SENIORITY_LABEL, sourceText, years } from "../format";
 import type { Hiring } from "../hooks/useHiring";
-import type { Candidate, JobCandidate, Stage, User } from "../types";
+import type { Candidate, JobCandidate, Seniority, Stage, User } from "../types";
 import { Evidence } from "./Evidence";
 import { Icon } from "./Icon";
+import { ListSelect } from "./ListSelect";
 import { RecordTab } from "./RecordTab";
 import { StageSelect } from "./StageSelect";
 
@@ -23,7 +24,8 @@ type Tab = "match" | "record" | "resume";
 export function CandidatePanel({ candidate, inJob, hiring, user, onMove, onClose }: Props) {
   const [tab, setTab] = useState<Tab>("match");
   const { profile } = candidate;
-  const { job, categories } = hiring;
+  const { job, lists } = hiring;
+  const application = inJob?.application ?? null;
   const checked = inJob !== null && inJob.score !== null;
 
   const tabs: [Tab, string][] = [["match", checked ? "Evidence" : "Profile"], ["record", "Activity"], ["resume", "Resume"]];
@@ -51,11 +53,15 @@ export function CandidatePanel({ candidate, inJob, hiring, user, onMove, onClose
       <div className="settings">
         <label>
           Category
-          <select value={candidate.categoryId ?? ""} onChange={(e) => void hiring.change(() => api.setCategory([candidate.id], e.target.value || null))}>
-            <option value="">None</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
+          <ListSelect items={lists.categories} value={candidate.categoryId} none="None" onChange={(id) => void hiring.change(() => api.setCategory([candidate.id], id))} />
+        </label>
+        <label>
+          Seniority
+          <select value={candidate.seniority ?? ""} onChange={(e) => void hiring.change(() => api.setSeniority([candidate.id], (e.target.value || null) as Seniority | null))}>
+            <option value="">Not set</option>
+            {Object.entries(SENIORITY_LABEL).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
               </option>
             ))}
           </select>
@@ -69,15 +75,19 @@ export function CandidatePanel({ candidate, inJob, hiring, user, onMove, onClose
         </label>
       </div>
 
-      {job && <p className="for-job">{job.title}</p>}
+      {job && (
+        <p className="for-job">
+          {job.title} <span className="muted">{sourceText(application)}</span>
+        </p>
+      )}
       {job && (
         <div className="score-line">
           {checked && <strong>{inJob.score}</strong>}
           <span>{checked ? `${inJob.mustHavesMet} of ${inJob.mustHavesTotal} must-haves met` : "Not checked or ranked"}</span>
-          <StageSelect name={profile.name} stage={inJob?.stage ?? "new"} role={user.role} onChange={(s) => onMove(job.id, [candidate.id], s)} />
+          <StageSelect name={profile.name} stage={application?.stage ?? null} roles={user.roles} onChange={(s) => onMove(job.id, [candidate.id], s)} />
         </div>
       )}
-      {inJob?.rejectReason && <p className="warning">Rejected: {inJob.rejectReason}</p>}
+      {application?.rejectReason && <p className="warning">Rejected: {application.rejectReason}</p>}
 
       <div className="tabs" role="group" aria-label="Candidate view">
         {tabs.map(([id, label]) => (

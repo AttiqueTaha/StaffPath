@@ -1,4 +1,4 @@
-import type { Candidate, MatchStatus, Role, Stage } from "./types";
+import type { ApplicationSource, Candidate, CandidateGroup, JobApplication, JobBudget, JobStatus, ListItem, MatchStatus, PayPeriod, Role, Seniority, Stage, WorkMode } from "./types";
 
 export const STATUS_LABEL: Record<MatchStatus, string> = { met: "Met", partial: "Partly met", missing: "Not shown" };
 
@@ -14,11 +14,27 @@ export const STAGE_LABEL: Record<Stage, string> = {
 
 export const ROLE_LABEL: Record<Role, string> = { employee: "Employee", hr: "HR", hrManager: "HR manager", admin: "Admin" };
 
-// These hide what a role can't use. The API enforces the same rules (Domain/User.cs).
-export const canRecruit = (role: Role) => role !== "employee";
-export const canManageHiring = (role: Role) => role === "hrManager" || role === "admin";
-export const canMove = (role: Role, from: Stage, to: Stage) =>
-  canManageHiring(role) || ![from, to].some((s) => s === "offer" || s === "hired");
+export const SENIORITY_LABEL: Record<Seniority, string> = { intern: "Intern", junior: "Junior", mid: "Mid", senior: "Senior", lead: "Lead" };
+export const JOB_STATUS_LABEL: Record<JobStatus, string> = { draft: "Draft", open: "Open", onHold: "On hold", closed: "Closed" };
+export const WORK_MODE_LABEL: Record<WorkMode, string> = { onSite: "On-site", remote: "Remote", hybrid: "Hybrid" };
+export const PAY_PERIOD_LABEL: Record<PayPeriod, string> = { hour: "per hour", month: "per month", year: "per year" };
+export const GROUP_LABEL: Record<CandidateGroup, string> = { applicants: "Applicants", referrals: "Referrals", library: "Library" };
+const SOURCE_LABEL: Record<ApplicationSource, string> = { applied: "Applied", referred: "Referred", library: "From the library" };
+
+// How someone came to a job. No application means they are only in the library.
+export const sourceText = (a: JobApplication | null) =>
+  !a ? "In the library, hasn't applied" : a.source === "referred" && a.referredBy ? `Referred by ${a.referredBy}` : SOURCE_LABEL[a.source];
+
+export const nameOf = (list: ListItem[], id: string | null) => list.find((x) => x.id === id)?.name ?? null;
+
+export const money = (b: JobBudget) =>
+  `${new Intl.NumberFormat(undefined, { style: "currency", currency: b.currency, currencyDisplay: "code", minimumFractionDigits: 0 }).format(b.amount)} ${PAY_PERIOD_LABEL[b.period]}`;
+
+// These hide what a role can't use. The API enforces the same rules (Permissions.cs in Domain).
+export const canManageHiring = (roles: Role[]) => roles.includes("hrManager") || roles.includes("admin");
+export const canRecruit = (roles: Role[]) => roles.includes("hr") || canManageHiring(roles);
+export const canMove = (roles: Role[], from: Stage, to: Stage) =>
+  canManageHiring(roles) || ![from, to].some((s) => s === "offer" || s === "hired");
 
 export const errorText = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong.");
 
@@ -28,7 +44,7 @@ export function years(n: number): string {
   return `${whole} year${whole === 1 ? "" : "s"}`;
 }
 
-export const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+export const count = (n: number, noun: string, plural = `${noun}s`) => `${n} ${n === 1 ? noun : plural}`;
 
 export const date = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });

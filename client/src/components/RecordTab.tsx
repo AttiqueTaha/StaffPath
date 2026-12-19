@@ -127,7 +127,7 @@ export function RecordTab({ candidate, hiring, user }: { candidate: Candidate; h
             <p className={t.isNote ? "feedback" : undefined}>{t.text}</p>
             <p className="note">
               {[t.jobTitle, t.authorName, date(t.at)].filter(Boolean).join(", ")}
-              {t.isNote && (canManageHiring(user.role) || t.authorId === user.id) && (
+              {t.isNote && (canManageHiring(user.roles) || t.authorId === user.id) && (
                 <button type="button" className="text-button" onClick={() => void hiring.change(() => api.deleteNote(t.id))}>
                   Delete
                 </button>

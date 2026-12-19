@@ -28,7 +28,7 @@ public class CandidatesController(
     public async Task<IActionResult> Upload(IFormFile file, CancellationToken ct)
     {
         await using var stream = file.OpenReadStream();
-        return Ok(await ingestion.IngestAsync(PdfName(file), stream, referrerId: null, ct));
+        return Ok(await ingestion.IngestAsync(PdfName(file), stream, application: null, ct));
     }
 
     public static string PdfName(IFormFile file)
@@ -60,10 +60,17 @@ public class CandidatesController(
         return NoContent();
     }
 
-    // Suggests a category for everyone who has none.
+    [HttpPut("seniority")]
+    public async Task<IActionResult> SetSeniority([FromBody] SetSeniorityRequest request, CancellationToken ct)
+    {
+        await candidates.SetSeniorityAsync(request.Ids, request.Seniority, ct);
+        return NoContent();
+    }
+
+    // The AI suggests a category and a seniority for a few people at a time.
     [HttpPost("categorize")]
-    public async Task<IActionResult> Categorize(CancellationToken ct) =>
-        Ok(new { categorized = await categorization.CategorizeMissingAsync(ct) });
+    public async Task<IActionResult> Categorize([FromBody] IdsRequest request, CancellationToken ct) =>
+        Ok(new { categorized = await categorization.SortAsync(request.Ids, ct) });
 
     [HttpPost("{id}/duplicate")]
     public async Task<IActionResult> ResolveDuplicate(string id, [FromBody] ResolveDuplicateRequest request, CancellationToken ct) =>

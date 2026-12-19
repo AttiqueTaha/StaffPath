@@ -138,7 +138,7 @@ public class MatchingTests
     [InlineData(Role.HrManager, Stage.Offer, Stage.Hired, true)]
     [InlineData(Role.Employee, Stage.New, Stage.Shortlisted, false)]
     public void Offers_and_hires_are_manager_decisions(Role role, Stage from, Stage to, bool allowed) =>
-        Assert.Equal(allowed, role.CanMove(from, to));
+        Assert.Equal(allowed, new[] { role }.CanMove(from, to));
 
     // The compiler stops most wrong references. This catches a project reference added by mistake.
     [Fact]

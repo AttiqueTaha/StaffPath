@@ -30,7 +30,7 @@ public static class AuthSetup
             };
 
             // A JWT stays valid until it expires, so also check that the account hasn't been
-            // deactivated, given another role or had its password reset since.
+            // deactivated, given other roles or had its password reset since.
             options.Events = new JwtBearerEvents
             {
                 OnTokenValidated = async context =>
@@ -52,6 +52,7 @@ public static class AuthSetup
             .AddPolicy(Policies.AnySession, p => p.RequireAuthenticatedUser())
             .AddPolicy(Policies.Recruit, Allow(r => r.CanRecruit()))
             .AddPolicy(Policies.ManageHiring, Allow(r => r.CanManageHiring()))
+            .AddPolicy(Policies.SeeBudgets, Allow(r => r.CanSeeBudgets()))
             .AddPolicy(Policies.ManageUsers, Allow(r => r.CanManageUsers()));
 
         // Slows down password guessing.
@@ -66,7 +67,7 @@ public static class AuthSetup
         });
         return services;
 
-        AuthorizationPolicy Allow(Func<Role, bool> rule) =>
-            new AuthorizationPolicyBuilder().Combine(ready).RequireAssertion(c => rule(CurrentUser.RoleOf(c.User))).Build();
+        AuthorizationPolicy Allow(Func<IReadOnlyList<Role>, bool> rule) =>
+            new AuthorizationPolicyBuilder().Combine(ready).RequireAssertion(c => rule(CurrentUser.RolesOf(c.User))).Build();
     }
 }

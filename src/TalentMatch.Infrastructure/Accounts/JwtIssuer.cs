@@ -12,7 +12,7 @@ public class JwtIssuer(JwtSettings settings, TimeProvider time) : IAccessTokenIs
         List<Claim> claims =
         [
             new(JwtRegisteredClaimNames.Sub, user.Id),
-            new("role", user.Role.ToString()),
+            .. user.Roles.Select(r => new Claim("role", r.ToString())),
             new(JwtSettings.SessionVersionClaim, user.SessionVersion),
         ];
         if (user.MustChangePassword) claims.Add(new(JwtSettings.MustChangePasswordClaim, "true"));

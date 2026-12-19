@@ -133,7 +133,7 @@ public class AgentTools(
     {
         var result = await ranking.RankAsync(job, topN, ct);
         var top = result.Results.Where(r => r.Rank <= topN).ToList();
-        if (result.TotalCandidates == 0) return ToolResult.Message("No resumes have been added yet.");
+        if (result.TotalCandidates == 0) return ToolResult.Message("Nobody is being considered for this job yet.");
 
         var labels = Labels(await candidates.ListAsync(ct));
         string Label(Candidate c) => labels.GetValueOrDefault(c.Id, c.Profile.Name);
@@ -206,14 +206,15 @@ public class AgentTools(
     {
         var labels = Labels(await candidates.ListAsync(ct));
         var interviews = (await hiring.ListInterviewsAsync(job.Id, ct)).ToLookup(i => i.CandidateId);
-        var people = (await ranking.GetSavedAsync(job, 1, ct)).Results.Where(r => r.Stage != Stage.New).OrderBy(r => r.Stage).ToList();
+        var people = (await ranking.GetSavedAsync(job, 1, ct)).Results.Where(r => r.Application is { Stage: not Stage.New })
+            .OrderBy(r => r.Application!.Stage).ToList();
         if (people.Count == 0) return ToolResult.Message("Nobody has been moved past the New stage for this job yet.");
 
         var text = new StringBuilder($"Now: {DateTime.Now:yyyy-MM-dd HH:mm}\n");
         foreach (var p in people)
         {
-            text.Append($"{p.Stage}: {labels[p.Candidate.Id]}{(p.Score is { } score ? $", {score}/100" : "")}");
-            if (p.RejectReason is not null) text.Append($", reason: {p.RejectReason}");
+            text.Append($"{p.Application!.Stage}: {labels[p.Candidate.Id]}{(p.Score is { } score ? $", {score}/100" : "")}");
+            if (p.Application.RejectReason is { } reason) text.Append($", reason: {reason}");
             foreach (var i in interviews[p.Candidate.Id])
                 text.Append($"; interview {i.StartsAt:yyyy-MM-dd HH:mm}{(i.InterviewerName is null ? "" : $" with {i.InterviewerName}")}{(i.Rating is { } r ? $", rated {r}/5" : ", not rated")}");
             text.AppendLine();

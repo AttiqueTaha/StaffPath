@@ -67,8 +67,13 @@ export function SignIn({ needsSetup, onSignedIn }: { needsSetup: boolean; onSign
         title="Create the admin account"
         intro="This is the first visit. The admin can then add accounts for everyone else."
         action="Create account"
-        onSubmit={async (d) => onSignedIn(await auth.setup(d.name, d.email, d.password))}
+        onSubmit={async (d) => onSignedIn(await auth.setup(d.code, d.name, d.email, d.password))}
       >
+        <label>
+          Setup code
+          <input name="code" autoComplete="off" required />
+          <small>Shown in the API window. It proves that you run this installation.</small>
+        </label>
         <label>
           Your name
           <input name="name" autoComplete="name" maxLength={100} required />

@@ -7,6 +7,7 @@ public static class Policies
 {
     public const string Recruit = nameof(Recruit);
     public const string ManageHiring = nameof(ManageHiring);
+    public const string SeeBudgets = nameof(SeeBudgets);
     public const string ManageUsers = nameof(ManageUsers);
 
     // Signed in, even if a temporary password still has to be changed.

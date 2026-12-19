@@ -17,7 +17,8 @@ public static class DependencyInjection
         services.AddSingleton(_ => new AppDatabase(DatabasePath()));
         services.AddSingleton<ICandidateRepository, CandidateRepository>();
         services.AddSingleton<IJobRepository, JobRepository>();
-        services.AddSingleton<ICategoryRepository, CategoryRepository>();
+        services.AddSingleton<IJobBudgetRepository, JobBudgetRepository>();
+        services.AddSingleton<IListRepository, ListRepository>();
         services.AddSingleton<IHiringRepository, HiringRepository>();
         services.AddSingleton<IUserRepository, UserRepository>();
         services.AddSingleton<IConversationStore, ConversationStore>();

@@ -8,8 +8,8 @@ namespace TalentMatch.Infrastructure.Persistence;
 // or job also removes everything recorded about it.
 public class AppDatabase
 {
-    private static readonly string[] StarterCategories =
-        [".NET", "Java", "Python", "Frontend", "Full Stack", "Mobile", "Data & AI", "DevOps & Cloud", "QA", "Other"];
+    // Goes up with every change to the schema. Stored in the file, so a database is upgraded once.
+    private const int Version = 1;
 
     private readonly string _connectionString;
 
@@ -24,16 +24,29 @@ public class AppDatabase
 
         using var conn = new SqliteConnection(_connectionString);
         conn.Open();
-        using var tx = conn.BeginTransaction();
 
-        var firstCategories = !Exists(conn, tx, "SELECT 1 FROM sqlite_master WHERE name = 'Categories'");
+        var version = Convert.ToInt32(Command(conn, "PRAGMA user_version").ExecuteScalar());
+        if (version > Version)
+            throw new InvalidOperationException($"{path} was made by a newer version of TalentMatch. Update the app to open it.");
+        if (version == Version) return;
+
+        if (Command(conn, "SELECT 1 FROM sqlite_master WHERE name = 'Candidates'").ExecuteScalar() is not null) Backup(conn, path);
+
+        using var tx = conn.BeginTransaction();
         Run(conn, tx, Schema);
         Upgrade(conn, tx);
-        if (firstCategories)
-            foreach (var name in StarterCategories)
-                Run(conn, tx, "INSERT INTO Categories (Id, Name) VALUES ($id, $name)", ("$id", Guid.NewGuid().ToString("N")), ("$name", name));
-
+        Run(conn, tx, $"PRAGMA user_version = {Version}");
         tx.Commit();
+    }
+
+    // Upgrades can't be undone, so a copy is kept next to the database first.
+    private static void Backup(SqliteConnection conn, string path)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(path)!, "backups")).FullName;
+        var file = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(path)}-{DateTime.Now:yyyy-MM-dd-HHmmss}-before-version-{Version}.db");
+        using var copy = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = file, Pooling = false }.ToString());
+        copy.Open();
+        conn.BackupDatabase(copy);
     }
 
     private const string Schema = """
@@ -41,12 +54,16 @@ public class AppDatabase
             Id TEXT PRIMARY KEY,
             Name TEXT NOT NULL,
             Email TEXT NOT NULL UNIQUE COLLATE NOCASE,
-            Role TEXT NOT NULL,
             IsActive INTEGER NOT NULL,
             MustChangePassword INTEGER NOT NULL,
             PasswordHash TEXT NOT NULL,
             SessionVersion TEXT NOT NULL,
             CreatedAt TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS UserRoles (
+            UserId TEXT NOT NULL REFERENCES Users(Id) ON DELETE CASCADE,
+            Role TEXT NOT NULL,
+            PRIMARY KEY (UserId, Role)
         );
         CREATE TABLE IF NOT EXISTS RefreshTokens (
             TokenHash TEXT PRIMARY KEY,
@@ -55,6 +72,14 @@ public class AppDatabase
             UsedAt TEXT
         );
         CREATE TABLE IF NOT EXISTS Categories (
+            Id TEXT PRIMARY KEY,
+            Name TEXT NOT NULL UNIQUE COLLATE NOCASE
+        );
+        CREATE TABLE IF NOT EXISTS Departments (
+            Id TEXT PRIMARY KEY,
+            Name TEXT NOT NULL UNIQUE COLLATE NOCASE
+        );
+        CREATE TABLE IF NOT EXISTS JobTypes (
             Id TEXT PRIMARY KEY,
             Name TEXT NOT NULL UNIQUE COLLATE NOCASE
         );
@@ -70,7 +95,8 @@ public class AppDatabase
             Email TEXT,
             CategoryId TEXT REFERENCES Categories(Id) ON DELETE SET NULL,
             IsActive INTEGER NOT NULL DEFAULT 1,
-            ReferredById TEXT REFERENCES Users(Id)
+            ReferredById TEXT REFERENCES Users(Id),
+            Seniority TEXT
         );
         CREATE TABLE IF NOT EXISTS Chunks (
             Id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -86,20 +112,50 @@ public class AppDatabase
             Description TEXT NOT NULL,
             CreatedAt TEXT NOT NULL,
             RequirementsJson TEXT NOT NULL,
-            CategoryId TEXT REFERENCES Categories(Id) ON DELETE SET NULL
+            CategoryId TEXT REFERENCES Categories(Id) ON DELETE SET NULL,
+            Seniority TEXT,
+            DepartmentId TEXT REFERENCES Departments(Id) ON DELETE SET NULL,
+            JobTypeId TEXT REFERENCES JobTypes(Id) ON DELETE SET NULL,
+            Location TEXT,
+            WorkMode TEXT NOT NULL DEFAULT 'OnSite',
+            Hours TEXT,
+            Openings INTEGER NOT NULL DEFAULT 1,
+            ClosingDate TEXT,
+            HiringManagerId TEXT REFERENCES Users(Id),
+            Status TEXT NOT NULL DEFAULT 'Open',
+            RankedGroups TEXT NOT NULL DEFAULT 'Applicants,Referrals'
         );
+        -- Confidential, so it is kept out of the Jobs table and every query on it. Amount is text,
+        -- because SQLite has no exact decimal type.
+        CREATE TABLE IF NOT EXISTS JobBudgets (
+            JobId TEXT PRIMARY KEY REFERENCES Jobs(Id) ON DELETE CASCADE,
+            Amount TEXT NOT NULL,
+            Currency TEXT NOT NULL,
+            Period TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS JobEvents (
+            Id INTEGER PRIMARY KEY AUTOINCREMENT,
+            JobId TEXT NOT NULL REFERENCES Jobs(Id) ON DELETE CASCADE,
+            UserId TEXT REFERENCES Users(Id),
+            At TEXT NOT NULL,
+            Text TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS IX_JobEvents_Job ON JobEvents(JobId);
         CREATE TABLE IF NOT EXISTS Evaluations (
             JobId TEXT NOT NULL REFERENCES Jobs(Id) ON DELETE CASCADE,
             CandidateId TEXT NOT NULL REFERENCES Candidates(Id) ON DELETE CASCADE,
             VerdictsJson TEXT NOT NULL,
             PRIMARY KEY (JobId, CandidateId)
         );
-        -- No row means the New stage.
+        -- Everyone in a job's process. No row means they are only in the library.
         CREATE TABLE IF NOT EXISTS Applications (
             JobId TEXT NOT NULL REFERENCES Jobs(Id) ON DELETE CASCADE,
             CandidateId TEXT NOT NULL REFERENCES Candidates(Id) ON DELETE CASCADE,
             Stage TEXT NOT NULL,
             RejectReason TEXT,
+            Source TEXT NOT NULL DEFAULT 'Applied',
+            AppliedAt TEXT NOT NULL DEFAULT '',
+            ReferredById TEXT REFERENCES Users(Id),
             PRIMARY KEY (JobId, CandidateId)
         );
         -- Notes have no job. Stage changes do, and go when the job goes.
@@ -166,12 +222,49 @@ public class AppDatabase
                 DROP TABLE Shortlist;
                 """);
 
+        // One role per user became several.
+        if (HasColumn("Users", "Role"))
+            Run(conn, tx, """
+                INSERT OR IGNORE INTO UserRoles (UserId, Role) SELECT Id, Role FROM Users;
+                ALTER TABLE Users DROP COLUMN Role;
+                """);
+
+        AddColumn("Candidates", "Seniority", "TEXT");
+        AddColumn("Jobs", "Seniority", "TEXT");
+        AddColumn("Jobs", "DepartmentId", "TEXT REFERENCES Departments(Id) ON DELETE SET NULL");
+        AddColumn("Jobs", "Location", "TEXT");
+        AddColumn("Jobs", "WorkMode", "TEXT NOT NULL DEFAULT 'OnSite'");
+        AddColumn("Jobs", "JobTypeId", "TEXT REFERENCES JobTypes(Id) ON DELETE SET NULL");
+        AddColumn("Jobs", "Hours", "TEXT");
+        AddColumn("Jobs", "Openings", "INTEGER NOT NULL DEFAULT 1");
+        AddColumn("Jobs", "ClosingDate", "TEXT");
+        AddColumn("Jobs", "HiringManagerId", "TEXT REFERENCES Users(Id)");
+        AddColumn("Jobs", "Status", "TEXT NOT NULL DEFAULT 'Open'");
+        AddColumn("Jobs", "RankedGroups", "TEXT NOT NULL DEFAULT 'Applicants,Referrals'");
+
+        // A job used to rank the whole library. Now it ranks its applicants, so everyone who was
+        // already checked or moved to a stage becomes one.
+        if (AddColumn("Applications", "Source", "TEXT NOT NULL DEFAULT 'Applied'"))
+        {
+            AddColumn("Applications", "AppliedAt", "TEXT NOT NULL DEFAULT ''");
+            AddColumn("Applications", "ReferredById", "TEXT REFERENCES Users(Id)");
+        }
+
+        Run(conn, tx, """
+            INSERT OR IGNORE INTO Applications (JobId, CandidateId, Stage) SELECT JobId, CandidateId, 'New' FROM Evaluations;
+            UPDATE Applications SET (AppliedAt, ReferredById) = (SELECT UploadedAt, ReferredById FROM Candidates WHERE Id = CandidateId);
+            UPDATE Applications SET Source = 'Referred' WHERE ReferredById IS NOT NULL;
+            """);
+
         bool AddColumn(string table, string column, string definition)
         {
-            if (Exists(conn, tx, $"SELECT 1 FROM pragma_table_info('{table}') WHERE name = '{column}'")) return false;
+            if (HasColumn(table, column)) return false;
             Run(conn, tx, $"ALTER TABLE {table} ADD COLUMN {column} {definition}");
             return true;
         }
+
+        bool HasColumn(string table, string column) =>
+            Exists(conn, tx, $"SELECT 1 FROM pragma_table_info('{table}') WHERE name = '{column}'");
     }
 
     // Newest first.

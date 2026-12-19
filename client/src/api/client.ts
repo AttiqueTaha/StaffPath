@@ -74,15 +74,16 @@ async function request<R>(method: string, path: string, body?: object): Promise<
   return read<R>(res);
 }
 
-function pdf(file: File): FormData {
+function pdf(file: File, fields: Record<string, string> = {}): FormData {
   const form = new FormData();
+  for (const [name, value] of Object.entries(fields)) form.append(name, value);
   form.append("file", file);
   return form;
 }
 
 export const auth = {
   needsSetup: async () => (await read<{ needsSetup: boolean }>(await send("GET", "/auth/status"))).needsSetup,
-  setup: (name: string, email: string, password: string) => startSession("/auth/setup", { name, email, password }),
+  setup: (code: string, name: string, email: string, password: string) => startSession("/auth/setup", { code, name, email, password }),
   login: (email: string, password: string) => startSession("/auth/login", { email, password }),
   // Null when nobody is signed in.
   resume: () => refresh().catch(() => null),
@@ -104,7 +105,9 @@ export const api = {
   deleteCandidates: (ids: string[]) => request<void>("POST", "/candidates/delete", { ids }),
   setCategory: (ids: string[], categoryId: string | null) => request<void>("PUT", "/candidates/category", { ids, categoryId }),
   setActive: (ids: string[], active: boolean) => request<void>("PUT", "/candidates/active", { ids, active }),
-  categorize: () => request<{ categorized: number }>("POST", "/candidates/categorize"),
+  setSeniority: (ids: string[], seniority: T.Seniority | null) => request<void>("PUT", "/candidates/seniority", { ids, seniority }),
+  // At most four people at a time.
+  categorize: (ids: string[]) => request<{ categorized: number }>("POST", "/candidates/categorize", { ids }),
   resolveDuplicate: (id: string, keep: T.DuplicateChoice) => request<void>("POST", `/candidates/${id}/duplicate`, { keep }),
 
   getRecord: (id: string) => request<T.HiringRecord>("GET", `/candidates/${id}/record`),
@@ -116,20 +119,31 @@ export const api = {
   deleteInterview: (id: string) => request<void>("DELETE", `/interviews/${id}`),
   getDashboard: () => request<T.Dashboard>("GET", "/dashboard"),
 
-  listCategories: () => request<T.Category[]>("GET", "/categories"),
-  addCategory: (name: string) => request<T.Category>("POST", "/categories", { name }),
-  renameCategory: (id: string, name: string) => request<void>("PUT", `/categories/${id}`, { name }),
-  deleteCategory: (id: string) => request<void>("DELETE", `/categories/${id}`),
+  getLists: () => request<T.Lists>("GET", "/lists"),
+  getStarters: (kind: T.ListKind) => request<Record<string, string[]>>("GET", `/lists/${kind}/starters`),
+  addStarter: (kind: T.ListKind, name: string) => request<void>("POST", `/lists/${kind}/starters`, { name }),
+  addListItem: (kind: T.ListKind, name: string) => request<T.ListItem>("POST", `/lists/${kind}`, { name }),
+  renameListItem: (kind: T.ListKind, id: string, name: string) => request<void>("PUT", `/lists/${kind}/${id}`, { name }),
+  mergeListItem: (kind: T.ListKind, id: string, intoId: string) => request<void>("POST", `/lists/${kind}/${id}/merge`, { intoId }),
+  deleteListItem: (kind: T.ListKind, id: string) => request<void>("DELETE", `/lists/${kind}/${id}`),
 
   getSamples: () => request<T.SampleSet>("GET", "/samples"),
-  addSample: (name: string) => request<T.Candidate>("POST", `/samples/${encodeURIComponent(name)}`),
+  addSample: (name: string, jobId: string) => request<T.Candidate>("POST", `/samples/${encodeURIComponent(name)}?jobId=${jobId}`),
 
-  listJobs: () => request<T.Job[]>("GET", "/jobs"),
-  createJob: (job: { title: string; description: string; categoryId: string | null }) => request<T.Job>("POST", "/jobs", job),
+  listJobs: () => request<T.JobListItem[]>("GET", "/jobs"),
+  createJob: (details: T.JobDetails, asDraft: boolean) => request<T.Job>("POST", "/jobs", { details, asDraft }),
+  updateJob: (id: string, details: T.JobDetails) => request<T.Job>("PUT", `/jobs/${id}`, details),
+  setJobStatus: (id: string, status: T.JobStatus) => request<void>("PUT", `/jobs/${id}/status`, { status }),
+  getBudget: async (id: string) => (await request<T.JobBudget | undefined>("GET", `/jobs/${id}/budget`)) ?? null,
+  getJobHistory: (id: string) => request<T.JobEvent[]>("GET", `/jobs/${id}/history`),
+  setRankedGroups: (id: string, groups: T.CandidateGroup[]) => request<void>("PUT", `/jobs/${id}/ranked-groups`, { groups }),
+  uploadToJob: (id: string, file: File) => request<T.Candidate>("POST", `/jobs/${id}/resumes`, pdf(file)),
+  addApplicants: (id: string, ids: string[]) => request<{ added: number }>("POST", `/jobs/${id}/applicants`, { ids }),
+  removeApplicants: (id: string, ids: string[]) => request<{ removed: number }>("POST", `/jobs/${id}/applicants/remove`, { ids }),
+  rebuildRequirements: (id: string) => request<T.Job>("POST", `/jobs/${id}/requirements/rebuild`),
   deleteJob: (id: string) => request<void>("DELETE", `/jobs/${id}`),
   updateRequirements: (id: string, requirements: T.Requirement[]) =>
     request<T.Job>("PUT", `/jobs/${id}/requirements`, { requirements }),
-  setJobCategory: (id: string, categoryId: string | null) => request<void>("PUT", `/jobs/${id}/category`, { categoryId }),
   savedRanking: (jobId: string, topN: number) => request<T.Ranking>("GET", `/jobs/${jobId}/ranking?topN=${topN}`),
   rank: (jobId: string, topN: number) => request<T.Ranking>("POST", `/jobs/${jobId}/ranking`, { topN }),
   setStage: (jobId: string, ids: string[], stage: T.Stage, reason: string | null) =>
@@ -143,11 +157,12 @@ export const api = {
   giveFeedback: (id: string, feedback: string, rating: number) =>
     request<void>("PUT", `/my/interviews/${id}/feedback`, { feedback, rating }),
   listMyReferrals: () => request<T.Referral[]>("GET", "/my/referrals"),
-  refer: (file: File) => request<void>("POST", "/my/referrals", pdf(file)),
+  listOpenJobs: () => request<T.OpenJob[]>("GET", "/my/jobs"),
+  refer: (jobId: string, file: File) => request<void>("POST", "/my/referrals", pdf(file, { jobId })),
 
   listUsers: () => request<{ users: T.User[]; demoAvailable: boolean }>("GET", "/users"),
-  createUser: (user: { name: string; email: string; role: T.Role; password: string }) => request<T.User>("POST", "/users", user),
-  updateUser: (u: T.User) => request<void>("PUT", `/users/${u.id}`, { name: u.name, role: u.role, isActive: u.isActive }),
+  createUser: (user: { name: string; email: string; roles: T.Role[]; password: string }) => request<T.User>("POST", "/users", user),
+  updateUser: (u: T.User) => request<void>("PUT", `/users/${u.id}`, { name: u.name, roles: u.roles, isActive: u.isActive }),
   resetPassword: (id: string, password: string) => request<void>("PUT", `/users/${id}/password`, { password }),
   createDemoUsers: () => request<{ password: string; users: T.User[] }>("POST", "/users/demo"),
 };

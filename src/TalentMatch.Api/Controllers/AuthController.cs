@@ -20,7 +20,7 @@ public class AuthController(AuthService auth, IUserRepository users) : Controlle
     [EnableRateLimiting(Policies.LoginLimit)]
     [HttpPost("setup")]
     public async Task<IActionResult> Setup([FromBody] SetupRequest r, CancellationToken ct) =>
-        SignedIn(await auth.SetupAsync(r.Name, r.Email, r.Password, ct));
+        SignedIn(await auth.SetupAsync(r.Code, r.Name, r.Email, r.Password, ct));
 
     [AllowAnonymous]
     [EnableRateLimiting(Policies.LoginLimit)]

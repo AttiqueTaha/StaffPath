@@ -29,8 +29,34 @@ public sealed class AccountTests : IAsyncLifetime
     [Fact]
     public async Task Setup_works_once()
     {
-        var again = await _app.Anonymous().PostAsync("/api/auth/setup", new { name = "Eve", email = "eve@example.com", password = Password });
-        Assert.Equal(HttpStatusCode.BadRequest, again.StatusCode);
+        var again = await _app.Anonymous().PostAsync("/api/auth/setup",
+            new { code = SetupCodeOf(_app.Factory), name = "Eve", email = "eve@example.com", password = Password });
+        Assert.Contains("already set up", await again.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Setup_needs_the_code_from_the_API_window()
+    {
+        using var fresh = new TestApp();
+        var client = fresh.Anonymous();
+        Task<HttpResponseMessage> Setup(string code) =>
+            client.PostAsync("/api/auth/setup", new { code, name = "Ada", email = "ada@example.com", password = Password });
+
+        Assert.Equal(HttpStatusCode.BadRequest, await Status(Setup("")));
+        Assert.Equal(HttpStatusCode.BadRequest, await Status(Setup("AAAA-AAAA")));
+        await (await Setup(SetupCodeOf(fresh.Factory).Replace("-", " ").ToLowerInvariant())).ShouldSucceedAsync();
+    }
+
+    [Fact]
+    public async Task Someone_with_several_roles_can_do_what_any_of_them_allows()
+    {
+        var (both, id) = await _app.AddUserAsync(_admin, Role.Employee, Role.Hr);
+        Assert.Equal(HttpStatusCode.OK, await Status(both.GetAsync("/api/candidates")));
+        Assert.Equal(HttpStatusCode.Forbidden, await Status(both.GetAsync("/api/users")));
+
+        Assert.Equal(HttpStatusCode.BadRequest, await Status(_admin.PutAsync($"/api/users/{id}", new { name = "B", roles = Array.Empty<Role>(), isActive = true })));
+        await (await _admin.PutAsync($"/api/users/{id}", new { name = "B", roles = new[] { Role.Employee }, isActive = true })).ShouldSucceedAsync();
+        Assert.Equal(HttpStatusCode.Unauthorized, await Status(both.GetAsync("/api/candidates")));
     }
 
     [Theory]
@@ -56,7 +82,7 @@ public sealed class AccountTests : IAsyncLifetime
     [Fact]
     public async Task A_temporary_password_must_be_changed_first()
     {
-        await (await _admin.PostAsync("/api/users", new { name = "Hal", email = "hal@example.com", role = "hr", password = "temporary one" })).ShouldSucceedAsync();
+        await (await _admin.PostAsync("/api/users", new { name = "Hal", email = "hal@example.com", roles = new[] { "hr" }, password = "temporary one" })).ShouldSucceedAsync();
         var hal = _app.Anonymous();
         await SignInAsync(hal, await Login(hal, "hal@example.com", "temporary one"));
         Assert.Equal(HttpStatusCode.Forbidden, await Status(hal.GetAsync("/api/candidates")));
@@ -74,7 +100,7 @@ public sealed class AccountTests : IAsyncLifetime
         var (hr, _) = await _app.AddUserAsync(_admin, Role.Hr);
         var (employee, _) = await _app.AddUserAsync(_admin, Role.Employee);
 
-        foreach (var path in new[] { "/api/candidates", $"/api/candidates/{id}", "/api/jobs", $"/api/jobs/{job.Id}/ranking", "/api/dashboard", "/api/categories", "/api/interviewers" })
+        foreach (var path in new[] { "/api/candidates", $"/api/candidates/{id}", "/api/jobs", $"/api/jobs/{job.Id}/ranking", "/api/dashboard", "/api/lists", "/api/interviewers" })
         {
             Assert.Equal(HttpStatusCode.Forbidden, await Status(employee.GetAsync(path)));
             Assert.Equal(HttpStatusCode.OK, await Status(hr.GetAsync(path)));
@@ -83,7 +109,7 @@ public sealed class AccountTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, await Status(employee.PostAsync("/api/chat", new { question = "Who is best?" })));
         Assert.Equal(HttpStatusCode.Forbidden, await Status(hr.PostAsync("/api/candidates/delete", new { ids = new[] { id } })));
         Assert.Equal(HttpStatusCode.Forbidden, await Status(hr.DeleteAsync($"/api/jobs/{job.Id}")));
-        Assert.Equal(HttpStatusCode.Forbidden, await Status(hr.PostAsync("/api/categories", new { name = "Rust" })));
+        Assert.Equal(HttpStatusCode.Forbidden, await Status(hr.PostAsync("/api/lists/categories", new { name = "Rust" })));
         Assert.Equal(HttpStatusCode.Forbidden, await Status(manager.GetAsync("/api/users")));
 
         await (await hr.MoveAsync(job, Stage.Shortlisted, null, id)).ShouldSucceedAsync();
@@ -119,7 +145,7 @@ public sealed class AccountTests : IAsyncLifetime
     {
         var job = await _admin.CreateJobWithAsync();
         var (employee, _) = await _app.AddUserAsync(_admin, Role.Employee);
-        await (await employee.UploadAsync("/api/my/referrals", "amara-okafor-updated.pdf")).ShouldSucceedAsync();
+        await (await employee.ReferAsync(job, "amara-okafor-updated.pdf")).ShouldSucceedAsync();
 
         var candidate = (await _admin.GetAsync<List<Candidate>>("/api/candidates")).Single();
         Assert.Equal("Test Employee", candidate.ReferredBy);
@@ -134,7 +160,7 @@ public sealed class AccountTests : IAsyncLifetime
     public async Task Deactivating_someone_ends_their_session_at_once()
     {
         var (hr, id) = await _app.AddUserAsync(_admin, Role.Hr);
-        await (await _admin.PutAsync($"/api/users/{id}", new { name = "Gone", role = "hr", isActive = false })).ShouldSucceedAsync();
+        await (await _admin.PutAsync($"/api/users/{id}", new { name = "Gone", roles = new[] { "hr" }, isActive = false })).ShouldSucceedAsync();
 
         Assert.Equal(HttpStatusCode.Unauthorized, await Status(hr.GetAsync("/api/candidates")));
         Assert.Equal(HttpStatusCode.Unauthorized, await Status(hr.PostAsync("/api/auth/refresh", null)));
@@ -145,8 +171,8 @@ public sealed class AccountTests : IAsyncLifetime
     public async Task The_last_admin_cannot_be_removed()
     {
         var me = (await (await Login(_app.Anonymous(), "admin@example.com", Password)).ReadAsync<Session>()).User;
-        Assert.Equal(HttpStatusCode.BadRequest, await Status(_admin.PutAsync($"/api/users/{me.Id}", new { name = me.Name, role = "hr", isActive = true })));
-        Assert.Equal(HttpStatusCode.BadRequest, await Status(_admin.PutAsync($"/api/users/{me.Id}", new { name = me.Name, role = "admin", isActive = false })));
+        Assert.Equal(HttpStatusCode.BadRequest, await Status(_admin.PutAsync($"/api/users/{me.Id}", new { name = me.Name, roles = new[] { "hr" }, isActive = true })));
+        Assert.Equal(HttpStatusCode.BadRequest, await Status(_admin.PutAsync($"/api/users/{me.Id}", new { name = me.Name, roles = new[] { "admin" }, isActive = false })));
     }
 
     [Fact]

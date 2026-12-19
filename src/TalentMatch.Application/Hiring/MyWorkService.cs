@@ -1,11 +1,11 @@
-using TalentMatch.Application.Candidates;
+using TalentMatch.Application.Jobs;
 
 namespace TalentMatch.Application.Hiring;
 
 // What every employee can do: interviews assigned to them, and people they referred. Everything
 // is looked up by the signed-in user's id, so nobody can open someone else's.
 public class MyWorkService(
-    ICurrentUser user, IHiringRepository hiring, ICandidateRepository candidates, IJobRepository jobs, CandidateIngestionService ingestion)
+    ICurrentUser user, IHiringRepository hiring, ICandidateRepository candidates, IJobRepository jobs, ApplicantService applicants)
 {
     public Task<List<Interview>> ListInterviewsAsync(CancellationToken ct) => hiring.ListAssignedInterviewsAsync(user.Id, ct);
 
@@ -31,7 +31,11 @@ public class MyWorkService(
 
     public Task<List<Referral>> ListReferralsAsync(CancellationToken ct) => hiring.ListReferralsAsync(user.Id, ct);
 
-    public Task ReferAsync(string fileName, Stream pdf, CancellationToken ct) => ingestion.IngestAsync(fileName, pdf, user.Id, ct);
+    public Task<List<OpenJob>> ListOpenJobsAsync(CancellationToken ct) => applicants.ListOpenAsync(ct);
+
+    // False if there is no such job.
+    public async Task<bool> ReferAsync(string jobId, string fileName, Stream pdf, CancellationToken ct) =>
+        await applicants.ReferAsync(jobId, fileName, pdf, ct) is not null;
 
     private async Task<Interview?> FindMineAsync(string id, CancellationToken ct) =>
         (await hiring.ListAssignedInterviewsAsync(user.Id, ct)).FirstOrDefault(i => i.Id == id);

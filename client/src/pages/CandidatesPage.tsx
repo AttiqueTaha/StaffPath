@@ -1,32 +1,31 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { BulkBar } from "../components/BulkBar";
 import { Icon } from "../components/Icon";
 import { Messages } from "../components/Messages";
+import { UploadButton } from "../components/UploadButton";
 import { matches } from "../filters";
 import type { Filters } from "../filters";
-import { count, date, fileNote, years } from "../format";
+import { count, date, fileNote, nameOf, SENIORITY_LABEL, years } from "../format";
 import type { Hiring } from "../hooks/useHiring";
-import type { Role, Stage } from "../types";
+import type { Role } from "../types";
 
 interface Props {
   hiring: Hiring;
-  role: Role;
+  roles: Role[];
   filters: Filters;
   openId: string | null;
   onSelect: (id: string) => void;
-  onMove: (jobId: string, ids: string[], stage: Stage) => void;
   onOpenAssistant: () => void;
 }
 
-export function CandidatesPage({ hiring, role, filters, openId, onSelect, onMove, onOpenAssistant }: Props) {
+export function CandidatesPage({ hiring, roles, filters, openId, onSelect, onOpenAssistant }: Props) {
   const [selected, setSelected] = useState<string[]>([]);
-  const fileInput = useRef<HTMLInputElement>(null);
-  const { candidates, categories, busy } = hiring;
+  const { candidates, lists, busy } = hiring;
 
   const shown = candidates.filter((c) => matches(c, filters));
   // Only what is visible can be changed, so a filter never hides someone about to be deleted.
   const ids = selected.filter((id) => shown.some((c) => c.id === id));
-  const uncategorized = candidates.filter((c) => !c.categoryId).length;
+  const uncategorized = candidates.filter((c) => !c.categoryId).map((c) => c.id);
   const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
   return (
@@ -37,40 +36,20 @@ export function CandidatesPage({ hiring, role, filters, openId, onSelect, onMove
           <p className="subtitle">{shown.length === candidates.length ? count(candidates.length, "resume") : `${shown.length} of ${count(candidates.length, "resume")}`}</p>
         </div>
         <div className="header-actions">
-          {candidates.length === 0 && (
-            <button type="button" className="outline" disabled={busy !== null} onClick={hiring.loadSamples}>
-              Use sample data
-            </button>
-          )}
-          <button type="button" className="primary" disabled={busy !== null} onClick={() => fileInput.current?.click()}>
-            Upload PDFs
-          </button>
+          <UploadButton label="Upload to library" multiple disabled={busy !== null} onFiles={(files) => void hiring.upload(files, null)} />
           <button type="button" className="ask" disabled={candidates.length === 0} onClick={onOpenAssistant}>
             <Icon name="chat" />
             Ask assistant
           </button>
-          <input
-            ref={fileInput}
-            type="file"
-            accept="application/pdf,.pdf"
-            multiple
-            hidden
-            aria-label="Upload resume PDFs"
-            onChange={(e) => {
-              const files = [...(e.target.files ?? [])];
-              e.target.value = "";
-              if (files.length > 0) void hiring.upload(files);
-            }}
-          />
         </div>
       </header>
 
       <Messages hiring={hiring} />
 
-      {uncategorized > 0 && categories.length > 0 && !busy && (
+      {uncategorized.length > 0 && lists.categories.length > 0 && !busy && (
         <div className="notice">
-          <span>{count(uncategorized, "resume")} without a category.</span>
-          <button type="button" className="text-button" onClick={hiring.categorize}>
+          <span>{count(uncategorized.length, "resume")} without a category.</span>
+          <button type="button" className="text-button" onClick={() => void hiring.sort(uncategorized)}>
             Suggest categories
           </button>
         </div>
@@ -78,13 +57,13 @@ export function CandidatesPage({ hiring, role, filters, openId, onSelect, onMove
 
       {shown.length === 0 && !busy && (
         <div className="empty">
-          <p>{candidates.length === 0 ? "Upload PDF resumes to get started, or load the sample data." : "Nobody matches these filters."}</p>
+          <p>{candidates.length === 0 ? "No resumes yet. Upload them to a job, or to the library for later." : "Nobody matches these filters."}</p>
         </div>
       )}
 
       {shown.length > 0 && (
         <>
-          <BulkBar hiring={hiring} role={role} ids={ids} onDone={() => setSelected([])} shortlistFor={(jobId, people) => onMove(jobId, people, "shortlisted")} exportName="Candidates" />
+          <BulkBar hiring={hiring} roles={roles} ids={ids} onDone={() => setSelected([])} exportName="Candidates" />
           <table className="people">
             <thead>
               <tr>
@@ -95,6 +74,7 @@ export function CandidatesPage({ hiring, role, filters, openId, onSelect, onMove
                 </th>
                 <th scope="col">Name</th>
                 <th scope="col">Category</th>
+                <th scope="col">Seniority</th>
                 <th scope="col">Experience</th>
                 <th scope="col">Status</th>
                 <th scope="col">Added</th>
@@ -115,7 +95,8 @@ export function CandidatesPage({ hiring, role, filters, openId, onSelect, onMove
                       {fileNote(c, candidates) && <span>{fileNote(c, candidates)}</span>}
                     </button>
                   </td>
-                  <td>{categories.find((x) => x.id === c.categoryId)?.name ?? <span className="muted">None</span>}</td>
+                  <td>{nameOf(lists.categories, c.categoryId) ?? <span className="muted">None</span>}</td>
+                  <td>{c.seniority ? SENIORITY_LABEL[c.seniority] : ""}</td>
                   <td>{years(c.profile.yearsExperience)}</td>
                   <td>{c.isActive ? "Active" : <span className="badge">Inactive</span>}</td>
                   <td>{date(c.uploadedAt)}</td>

@@ -82,8 +82,8 @@ public class RankingService(
         return result with { CouldNotCheck = names };
     }
 
-    // Ranks whoever has already been checked. No AI calls, so it's instant. People past the New
-    // stage are always included, so nobody drops out of the process by falling below the top N.
+    // Ranks whoever has already been checked. No AI calls, so it's instant. Everyone in the
+    // job's process is included, so nobody drops out of it by falling below the top N.
     public async Task<Ranking> GetSavedAsync(Job job, int topN, CancellationToken ct)
     {
         topN = Math.Clamp(topN, 1, MaxTopN);
@@ -91,7 +91,7 @@ public class RankingService(
         var applications = await jobs.GetApplicationsAsync(job.Id, ct);
         var everyone = (await candidates.ListAsync(ct)).Select(Describe).ToList();
 
-        var competing = everyone.Where(c => job.IsOpenTo(c.Candidate, c.Stage)).ToList();
+        var competing = everyone.Where(c => job.Ranks(c.Candidate, c.Application)).ToList();
         var ranked = competing
             .Where(c => c.Score is not null)
             .OrderByDescending(c => c.Score)
@@ -103,17 +103,16 @@ public class RankingService(
 
         var rankedIds = ranked.Select(c => c.Candidate.Id).ToHashSet();
         var results = ranked.Concat(everyone.Where(c => !rankedIds.Contains(c.Candidate.Id)))
-            .Where(c => c.Rank <= topN || c.Stage != Stage.New)
+            .Where(c => c.Rank <= topN || c.Application is not null)
             .ToList();
         return new Ranking(job.Id, competing.Count, ranked.Count, results, []);
 
         JobCandidate Describe(Candidate c)
         {
             var verdicts = evaluations.GetValueOrDefault(c.Id);
-            var application = applications.GetValueOrDefault(c.Id);
             var mustHaves = job.Requirements.Where(r => r.Priority == Priority.Must).ToList();
             return new JobCandidate(
-                null, c, application?.Stage ?? Stage.New, application?.RejectReason,
+                null, c, applications.GetValueOrDefault(c.Id),
                 verdicts is null ? null : MatchScorer.Score(job.Requirements, verdicts),
                 verdicts is null ? 0 : mustHaves.Count(r => MatchScorer.StatusOf(r, verdicts) == MatchStatus.Met), mustHaves.Count,
                 verdicts ?? []);
@@ -130,7 +129,7 @@ public class RankingService(
     {
         var applications = await jobs.GetApplicationsAsync(job.Id, ct);
         var competing = (await candidates.ListAsync(ct))
-            .Where(c => job.IsOpenTo(c, applications.GetValueOrDefault(c.Id)?.Stage ?? Stage.New))
+            .Where(c => job.Ranks(c, applications.GetValueOrDefault(c.Id)))
             .Select(c => c.Id).ToHashSet();
         var poolSize = Math.Max(topN * 2, topN + 5);
         if (competing.Count <= poolSize) return [.. competing];

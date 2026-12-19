@@ -6,7 +6,7 @@ namespace TalentMatch.Application.Accounts;
 // Sign-in with two tokens: a short-lived JWT sent with every request, and a long-lived random
 // refresh token that only buys a new JWT. Refresh tokens are stored as hashes and replaced on
 // every use, so a stolen copy stops working once either side uses it.
-public class AuthService(IUserRepository users, IPasswordHasher passwords, IAccessTokenIssuer tokens, TimeProvider time)
+public class AuthService(IUserRepository users, IPasswordHasher passwords, IAccessTokenIssuer tokens, SetupCode setupCode, TimeProvider time)
 {
     public static readonly TimeSpan RefreshLifetime = TimeSpan.FromDays(7);
 
@@ -15,9 +15,13 @@ public class AuthService(IUserRepository users, IPasswordHasher passwords, IAcce
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
-    public async Task<(Session, string RefreshToken)> SetupAsync(string name, string email, string password, CancellationToken ct)
+    public async Task<(Session, string RefreshToken)> SetupAsync(
+        string code, string name, string email, string password, CancellationToken ct)
     {
-        var admin = Accounts.NewUser(name, email, Role.Admin, passwords.Hash(Accounts.CheckPassword(password)), mustChangePassword: false, Now);
+        if (!setupCode.Matches(code))
+            throw new RejectedException("That setup code isn't right. It is shown in the API window, and changes when the API restarts.");
+
+        var admin = Accounts.NewUser(name, email, [Role.Admin], passwords.Hash(Accounts.CheckPassword(password)), mustChangePassword: false, Now);
         if (!await users.TryAddAsync(admin, onlyIfFirst: true, ct))
             throw new RejectedException("This app is already set up. Sign in instead.");
         return await StartSessionAsync(admin, ct);

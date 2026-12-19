@@ -10,27 +10,68 @@ namespace TalentMatch.Api.Controllers;
 [ApiController]
 [Route("api/jobs")]
 [Authorize(Policy = Policies.Recruit)]
-public class JobsController(JobService service, RankingService ranking, HiringService hiring, IJobRepository jobs) : ControllerBase
+public class JobsController(
+    JobService service, ApplicantService applicants, RankingService ranking, HiringService hiring, IJobRepository jobs) : ControllerBase
 {
     [HttpGet]
-    public async Task<IActionResult> List(CancellationToken ct) => Ok(await jobs.ListAsync(ct));
+    public async Task<IActionResult> List(CancellationToken ct) => Ok(await service.ListAsync(ct));
 
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateJobRequest request, CancellationToken ct) =>
-        Ok(await service.CreateAsync(request.Title, request.Description, request.CategoryId, ct));
+        Ok(await service.CreateAsync(request.Details, request.AsDraft, ct));
+
+    // The budget is part of the form: leaving it out removes it.
+    [HttpPut("{id}")]
+    public async Task<IActionResult> Update(string id, [FromBody] JobDetails request, CancellationToken ct) =>
+        await service.UpdateAsync(id, request, ct) is { } job ? Ok(job) : NotFound();
 
     [Authorize(Policy = Policies.ManageHiring)]
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(string id, CancellationToken ct) =>
         await jobs.DeleteAsync(id, ct) ? NoContent() : NotFound();
 
+    [HttpPut("{id}/status")]
+    public async Task<IActionResult> SetStatus(string id, [FromBody] JobStatusRequest request, CancellationToken ct) =>
+        await service.SetStatusAsync(id, request.Status, ct) ? NoContent() : NotFound();
+
+    // The only place a budget leaves the API. An empty answer means none is set.
+    [Authorize(Policy = Policies.SeeBudgets)]
+    [HttpGet("{id}/budget")]
+    public async Task<IActionResult> GetBudget(string id, [FromServices] IJobBudgetRepository budgets, CancellationToken ct) =>
+        await budgets.GetAsync(id, ct) is { } budget ? Ok(budget) : NoContent();
+
+    [HttpGet("{id}/history")]
+    public async Task<IActionResult> GetHistory(string id, CancellationToken ct) => Ok(await jobs.ListEventsAsync(id, ct));
+
+    // Adds a resume to the library and to this job.
+    [HttpPost("{id}/resumes")]
+    [RequestSizeLimit(CandidatesController.MaxUploadBytes)]
+    public async Task<IActionResult> Upload(string id, IFormFile file, CancellationToken ct)
+    {
+        await using var stream = file.OpenReadStream();
+        return await applicants.UploadAsync(id, CandidatesController.PdfName(file), stream, ct) is { } candidate ? Ok(candidate) : NotFound();
+    }
+
+    [HttpPost("{id}/applicants")]
+    public async Task<IActionResult> AddApplicants(string id, [FromBody] IdsRequest request, CancellationToken ct) =>
+        await applicants.AddFromLibraryAsync(id, request.Ids, ct) is { } added ? Ok(new { added }) : NotFound();
+
+    [HttpPost("{id}/applicants/remove")]
+    public async Task<IActionResult> RemoveApplicants(string id, [FromBody] IdsRequest request, CancellationToken ct) =>
+        Ok(new { removed = await applicants.RemoveAsync(id, request.Ids, ct) });
+
+    [HttpPut("{id}/ranked-groups")]
+    public async Task<IActionResult> SetRankedGroups(string id, [FromBody] RankedGroupsRequest request, CancellationToken ct) =>
+        await service.SetRankedGroupsAsync(id, request.Groups, ct) ? NoContent() : NotFound();
+
     [HttpPut("{id}/requirements")]
     public async Task<IActionResult> UpdateRequirements(string id, [FromBody] UpdateRequirementsRequest request, CancellationToken ct) =>
         await service.UpdateRequirementsAsync(id, request.Requirements, ct) is { } job ? Ok(job) : NotFound();
 
-    [HttpPut("{id}/category")]
-    public async Task<IActionResult> SetCategory(string id, [FromBody] JobCategoryRequest request, CancellationToken ct) =>
-        await jobs.SetCategoryAsync(id, request.CategoryId, ct) ? NoContent() : NotFound();
+    // Reads the checklist again from the description, which clears the job's saved checks.
+    [HttpPost("{id}/requirements/rebuild")]
+    public async Task<IActionResult> RebuildRequirements(string id, CancellationToken ct) =>
+        await service.RebuildRequirementsAsync(id, ct) is { } job ? Ok(job) : NotFound();
 
     // Saved results only, no AI calls.
     [HttpGet("{id}/ranking")]

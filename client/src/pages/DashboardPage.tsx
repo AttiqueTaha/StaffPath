@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import { Messages } from "../components/Messages";
-import { count, dateTime, errorText, STAGE_LABEL, STAGES } from "../format";
+import { count, dateTime, errorText, JOB_STATUS_LABEL, STAGE_LABEL, STAGES } from "../format";
 import type { Hiring } from "../hooks/useHiring";
 import type { Dashboard, Interview } from "../types";
 
@@ -14,7 +14,8 @@ interface Props {
 export function DashboardPage({ hiring, onOpenJob, onOpenCandidate }: Props) {
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { candidates, categories, version } = hiring;
+  const { candidates, version } = hiring;
+  const { categories } = hiring.lists;
 
   useEffect(() => {
     api.getDashboard().then(setData, (e: unknown) => setError(errorText(e)));
@@ -55,7 +56,7 @@ export function DashboardPage({ hiring, onOpenJob, onOpenCandidate }: Props) {
         <div>
           <h1>Dashboard</h1>
           <p className="subtitle">
-            {count(active.length, "active candidate")}, {candidates.length - active.length} inactive, {count(hiring.jobs.length, "job")}
+            {count(active.length, "active candidate")}, {candidates.length - active.length} inactive, {count(hiring.jobs.filter((j) => j.job.status === "open").length, "open job")}
           </p>
         </div>
       </header>
@@ -68,7 +69,7 @@ export function DashboardPage({ hiring, onOpenJob, onOpenCandidate }: Props) {
             <h2>Jobs</h2>
             {data.jobs.length === 0 ? (
               <p className="muted">
-                No jobs yet. <a href="#jobs">Add the first one.</a>
+                No open jobs. <a href="#jobs/new">Create one.</a>
               </p>
             ) : (
               <div className="scroll">
@@ -76,7 +77,7 @@ export function DashboardPage({ hiring, onOpenJob, onOpenCandidate }: Props) {
                   <thead>
                     <tr>
                       <th scope="col">Job</th>
-                      {STAGES.slice(1).map((s) => (
+                      {STAGES.map((s) => (
                         <th key={s} scope="col">
                           {STAGE_LABEL[s]}
                         </th>
@@ -90,8 +91,9 @@ export function DashboardPage({ hiring, onOpenJob, onOpenCandidate }: Props) {
                           <button type="button" className="text-button" onClick={() => onOpenJob(j.jobId)}>
                             {j.title}
                           </button>
+                          {j.status !== "open" && <span className={`badge ${j.status}`}>{JOB_STATUS_LABEL[j.status]}</span>}
                         </th>
-                        {STAGES.slice(1).map((s) => (
+                        {STAGES.map((s) => (
                           <td key={s} className={j.stages[s] ? undefined : "muted"}>
                             {j.stages[s] ?? 0}
                           </td>

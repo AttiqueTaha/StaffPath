@@ -22,13 +22,16 @@ public class MyWorkController(MyWorkService service) : ControllerBase
     [HttpGet("referrals")]
     public async Task<IActionResult> ListReferrals(CancellationToken ct) => Ok(await service.ListReferralsAsync(ct));
 
+    // Open jobs, so they can choose one when referring someone.
+    [HttpGet("jobs")]
+    public async Task<IActionResult> ListOpenJobs(CancellationToken ct) => Ok(await service.ListOpenJobsAsync(ct));
+
     // Says only that it worked: the profile the AI wrote is for the hiring team.
     [HttpPost("referrals")]
     [RequestSizeLimit(CandidatesController.MaxUploadBytes)]
-    public async Task<IActionResult> Refer(IFormFile file, CancellationToken ct)
+    public async Task<IActionResult> Refer(IFormFile file, [FromForm] string jobId, CancellationToken ct)
     {
         await using var stream = file.OpenReadStream();
-        await service.ReferAsync(CandidatesController.PdfName(file), stream, ct);
-        return NoContent();
+        return await service.ReferAsync(jobId, CandidatesController.PdfName(file), stream, ct) ? NoContent() : NotFound();
     }
 }

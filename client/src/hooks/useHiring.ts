@@ -1,21 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { count, errorText } from "../format";
-import type { Candidate, Category, DuplicateChoice, Job, Ranking, Requirement, Stage } from "../types";
+import type { Candidate, CandidateGroup, DuplicateChoice, Job, JobDetails, JobListItem, JobStatus, Lists, Ranking, Requirement, Stage } from "../types";
 
-const EMPTY_DRAFT = { title: "", description: "", categoryId: null as string | null };
 const PARALLEL_UPLOADS = 3;
+const SORT_AT_ONCE = 4; // The most the API takes in one request.
+
+export const EMPTY_JOB: JobDetails = {
+  title: "", description: "", categoryId: null, seniority: null, departmentId: null, location: null, workMode: "onSite",
+  jobTypeId: null, hours: null, openings: 1, closingDate: null, hiringManagerId: null, budget: null,
+};
 
 export type Hiring = ReturnType<typeof useHiring>;
 
 // All recruiting data and the actions on it. After any change the affected data is read again
 // from the API, which is local and quick, so the screen never drifts from what was saved.
 export function useHiring() {
-  const [jobs, setJobs] = useState<Job[]>([]);
+  const [jobs, setJobs] = useState<JobListItem[]>([]);
   const [jobId, setJobId] = useState<string | null>(null);
-  const [draft, setDraft] = useState(EMPTY_DRAFT);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [lists, setLists] = useState<Lists>({ categories: [], departments: [], jobTypes: [] });
   const [ranking, setRanking] = useState<Ranking | null>(null);
   const [topN, setTopN] = useState(5);
   const [busy, setBusy] = useState<string | null>("Loading…");
@@ -27,7 +31,8 @@ export function useHiring() {
   // A background read can finish after the user has opened another job.
   const openJobId = useRef<string | null>(null);
 
-  const job = jobs.find((j) => j.id === jobId) ?? null;
+  const jobItem = jobs.find((j) => j.job.id === jobId) ?? null;
+  const job = jobItem?.job ?? null;
 
   function showJob(id: string | null) {
     openJobId.current = id;
@@ -44,25 +49,18 @@ export function useHiring() {
     const [allJobs, people, groups, saved] = await Promise.all([
       api.listJobs(),
       api.listCandidates(),
-      api.listCategories(),
+      api.getLists(),
       id ? api.savedRanking(id, n) : null,
     ]);
     setJobs(allJobs);
     setCandidates(people);
-    setCategories(groups);
+    setLists(groups);
     if (saved && openJobId.current === saved.jobId) setRanking(saved);
     setVersion((v) => v + 1);
-    return allJobs;
   }, []);
 
   useEffect(() => {
     reload(5)
-      .then(async (allJobs) => {
-        if (allJobs.length === 0 || openJobId.current) return;
-        openJobId.current = allJobs[0].id;
-        setJobId(allJobs[0].id);
-        setRanking(await api.savedRanking(allJobs[0].id, 5));
-      })
       .catch((e: unknown) => setError(errorText(e)))
       .finally(() => setBusy(null));
   }, [reload]);
@@ -119,62 +117,114 @@ export function useHiring() {
     if (problems.length > 0) throw new Error([...new Set(problems)].join(" "));
   }
 
+  // New people are checked right away, so a job's ranking is up to date after an upload.
+  async function rankNow(id: string, n = topN) {
+    setBusy("Checking resumes against the job…");
+    showRanking(await api.rank(id, n));
+  }
+
   return {
-    jobs, job, draft, setDraft, candidates, categories, ranking, topN, busy, error, version,
+    jobs, job, jobItem, candidates, lists, ranking, topN, busy, error, version,
     change,
     dismissError: () => setError(null),
 
-    openJob: (id: string | null) => {
+    openJob: (id: string) => {
+      if (id === openJobId.current) return;
       showJob(id);
-      if (id) void run("Loading…", async () => showRanking(await api.savedRanking(id, topN)));
+      void run("Loading…", async () => showRanking(await api.savedRanking(id, topN)));
     },
 
-    createJob: () =>
-      run("Reading the job description…", async () => {
-        const created = await api.createJob(draft);
-        showJob(created.id);
-        setDraft(EMPTY_DRAFT);
+    // Resolves to the new job's id, or null if it failed.
+    createJob: async (details: JobDetails, asDraft: boolean) => {
+      let id: string | null = null;
+      await run("Reading the job description…", async () => {
+        id = (await api.createJob(details, asDraft)).id;
+        showJob(id);
         await reload(topN);
-        setBusy("Checking resumes against the job…");
-        showRanking(await api.rank(created.id, topN));
-      }),
+      });
+      return id as string | null;
+    },
+
+    updateJob: (id: string, details: JobDetails) => change(() => api.updateJob(id, details)),
+    setJobStatus: (id: string, status: JobStatus) => change(() => api.setJobStatus(id, status)),
 
     // Only resumes without a saved check cost an AI request, so this is instant when all have one.
     rank: (n: number) => {
       setTopN(n);
-      if (jobId && candidates.length > 0) void run("Checking resumes…", async () => showRanking(await api.rank(jobId, n)));
+      if (jobId) void run("Checking resumes…", () => rankNow(jobId, n));
     },
 
-    deleteJob: (target: Job) => {
-      if (!window.confirm(`Delete "${target.title}" with its ranking, stages and interviews?`)) return;
-      const next = jobs.find((j) => j.id !== target.id)?.id ?? null;
-      void change(async () => {
+    setRankedGroups: (groups: CandidateGroup[]) => change(() => api.setRankedGroups(jobId!, groups)),
+
+    deleteJob: async (target: Job) =>
+      window.confirm(`Delete "${target.title}" with its ranking, stages and interviews? To keep them, close the job instead.`) &&
+      (await change(async () => {
         await api.deleteJob(target.id);
-        showJob(next);
-      });
-    },
+        showJob(null);
+      })),
 
     updateRequirements: (requirements: Requirement[]) => change(() => api.updateRequirements(jobId!, requirements)),
-    setJobCategory: (categoryId: string | null) => change(() => api.setJobCategory(jobId!, categoryId)),
+
+    rebuildRequirements: () => {
+      if (!window.confirm("Read the checklist again from the description? Every saved check for this job is cleared, and people have to be checked again.")) return;
+      void run("Reading the job description…", async () => {
+        await api.rebuildRequirements(jobId!);
+        await reload(topN);
+      });
+    },
 
     setStage: (targetJob: string, ids: string[], stage: Stage, reason: string | null = null) =>
       change(() => api.setStage(targetJob, ids, stage, reason)),
 
-    upload: (files: File[]) => run("Reading resumes…", () => addResumes(files.map((f) => () => api.uploadResume(f)))),
+    addToJob: (targetJob: string, ids: string[]) => change(() => api.addApplicants(targetJob, ids)),
 
-    loadSamples: () =>
-      run("Loading sample data…", async () => {
-        const samples = await api.getSamples();
-        if (!job && !draft.title && !draft.description)
-          setDraft({ title: samples.jobTitle, description: samples.jobDescription, categoryId: null });
-        await addResumes(samples.resumes.map((name) => () => api.addSample(name)));
+    removeFromJob: (targetJob: string, ids: string[]) =>
+      change(async () => {
+        const { removed } = await api.removeApplicants(targetJob, ids);
+        if (removed === ids.length) return;
+        await reload(topN);
+        throw new Error(`${count(ids.length - removed, "person", "people")} stayed on the job. Only people at the New stage without an interview can be taken off. Reject the others instead.`);
       }),
 
-    categorize: () =>
-      run("Sorting people into categories…", async () => {
-        const { categorized } = await api.categorize();
-        await reload(topN);
-        if (categorized === 0) throw new Error("No category fitted the remaining people. Set theirs by hand, or add a category.");
+    // To a job's applicants, or only to the library.
+    upload: (files: File[], targetJob: string | null) =>
+      run("Reading resumes…", async () => {
+        try {
+          await addResumes(files.map((f) => () => (targetJob ? api.uploadToJob(targetJob, f) : api.uploadResume(f))));
+        } finally {
+          if (targetJob) await rankNow(targetJob);
+        }
+      }),
+
+    // A made-up job with eight made-up applicants.
+    loadSamples: async () => {
+      let id: string | null = null;
+      await run("Loading sample data…", async () => {
+        const samples = await api.getSamples();
+        // Only managers may do this. Without it, the samples simply have no category.
+        if (lists.categories.length === 0) await api.addStarter("categories", "Software and IT").catch(() => {});
+        const created = await api.createJob({ ...EMPTY_JOB, title: samples.jobTitle, description: samples.jobDescription }, false);
+        id = created.id;
+        showJob(created.id);
+        await addResumes(samples.resumes.map((name) => () => api.addSample(name, created.id)));
+        await rankNow(created.id);
+      });
+      return id as string | null;
+    },
+
+    // Replaces the category and seniority people have now.
+    sort: (ids: string[]) =>
+      run("Sorting people…", async () => {
+        let sorted = 0;
+        try {
+          for (let i = 0; i < ids.length; i += SORT_AT_ONCE) {
+            setBusy(`Sorting people: ${i} of ${ids.length} done…`);
+            sorted += (await api.categorize(ids.slice(i, i + SORT_AT_ONCE))).categorized;
+          }
+        } finally {
+          await reload(topN);
+        }
+        if (sorted < ids.length) throw new Error(`No category fitted ${count(ids.length - sorted, "person", "people")}. Set theirs by hand, or add a category.`);
       }),
 
     resolveDuplicate: (added: Candidate, keep: DuplicateChoice) =>

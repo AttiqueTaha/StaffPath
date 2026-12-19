@@ -1,3 +1,3 @@
 namespace TalentMatch.Application;
 
-public record JobProgress(string JobId, string Title, Dictionary<Stage, int> Stages);
+public record JobProgress(string JobId, string Title, JobStatus Status, Dictionary<Stage, int> Stages);

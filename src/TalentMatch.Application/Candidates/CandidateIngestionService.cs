@@ -1,18 +1,19 @@
 using System.Security.Cryptography;
 using System.Text;
 using TalentMatch.Application.Ai;
+using TalentMatch.Application.Jobs;
 
 namespace TalentMatch.Application.Candidates;
 
 // PDF -> text (read from page images if it's a scan) -> (chunks -> embeddings) + (profile) -> storage.
 public class CandidateIngestionService(
     IEmbeddingService embeddings, StructuredOutput structured, ScannedResumeReader scans, IPdfReader pdfs,
-    ICandidateRepository store, ICategoryRepository categories)
+    ICandidateRepository store, IListRepository lists, IJobRepository jobs)
 {
     private const int MinResumeChars = 50;
     private const int MaxResumeChars = 30_000;
 
-    private static ToolDefinition SubmitProfile(List<Category> categories) => new(
+    private static ToolDefinition SubmitProfile(List<ListItem> categories) => new(
         "submit_profile",
         "Submit the candidate profile read from the resume.",
         new
@@ -28,15 +29,20 @@ public class CandidateIngestionService(
                 skills = new { type = "array", items = new { type = "string" }, description = "Up to 12 concrete skills, most prominent first." },
                 summary = new { type = "string", description = "Two factual sentences on their background. No name and no pronouns: start with the role, e.g. 'Backend engineer with...'." },
                 category = new { type = "string", @enum = CategorizationService.Options(categories), description = "The one that best matches their main recent work." },
+                seniority = CategorizationService.SeniorityParameter,
             },
-            required = new[] { "isResume", "category", "name", "headline", "location", "yearsExperience", "skills", "summary" },
+            required = new[] { "isResume", "category", "seniority", "name", "headline", "location", "yearsExperience", "skills", "summary" },
         });
 
     private record ProfileData(
         bool IsResume, string? Name, string? Headline, string? Location, double YearsExperience, List<string>? Skills, string? Summary,
-        string? Category);
+        string? Category, Seniority? Seniority);
 
-    public async Task<Candidate> IngestAsync(string fileName, Stream pdf, string? referrerId, CancellationToken ct)
+    private record Reading(CandidateProfile Profile, string? CategoryId, Seniority? Seniority);
+
+    // With an application, the person also joins that job's process and takes its category. Someone who
+    // is already in the library joins it as they are, so their category isn't overwritten.
+    public async Task<Candidate> IngestAsync(string fileName, Stream pdf, NewApplication? application, CancellationToken ct)
     {
         using var buffer = new MemoryStream();
         await pdf.CopyToAsync(buffer, ct);
@@ -56,8 +62,7 @@ public class CandidateIngestionService(
         // A scan is identified by its file, because the model may word the text differently each time.
         var isScan = text.Length < MinResumeChars;
         var hash = Convert.ToHexString(SHA256.HashData(isScan ? buffer.ToArray() : Encoding.UTF8.GetBytes(text)));
-        if (await store.ExistsWithHashAsync(hash, ct))
-            throw new RejectedException($"{fileName} has already been added.");
+        if (await store.FindByHashAsync(hash, ct) is { } known) return await AddKnownAsync(known, fileName, application, ct);
 
         if (isScan)
         {
@@ -74,21 +79,29 @@ public class CandidateIngestionService(
         var profile = ReadProfileAsync(fileName, text, ct);
         await Task.WhenAll(vectors, profile);
 
-        var (details, categoryId) = await profile;
+        var read = await profile;
         var candidate = new CandidateDetail(
             new Candidate(
-                Guid.NewGuid().ToString("N"), fileName, DateTime.UtcNow, details, isScan, DuplicateOf: null,
-                ResumeRedactor.FirstEmail(text), categoryId, IsActive: true),
+                Guid.NewGuid().ToString("N"), fileName, DateTime.UtcNow, read.Profile, isScan, DuplicateOf: null,
+                ResumeRedactor.FirstEmail(text), application?.Job.CategoryId ?? read.CategoryId, IsActive: true, Seniority: read.Seniority),
             text);
 
         // The early check above saves AI calls; this catches the same file uploaded twice at once.
-        return await store.TryAddAsync(candidate, hash, chunks, await vectors, referrerId, ct)
-            ?? throw new RejectedException($"{fileName} has already been added.");
+        return await store.TryAddAsync(candidate, hash, chunks, await vectors, application, ct)
+            ?? await AddKnownAsync((await store.FindByHashAsync(hash, ct))!, fileName, application, ct);
     }
 
-    private async Task<(CandidateProfile, string? CategoryId)> ReadProfileAsync(string fileName, string text, CancellationToken ct)
+    private async Task<Candidate> AddKnownAsync(Candidate known, string fileName, NewApplication? application, CancellationToken ct)
     {
-        var available = await categories.ListAsync(ct);
+        if (application is null) throw new RejectedException($"{fileName} has already been added.");
+        if (await jobs.AddApplicantsAsync(application.Job.Id, [known.Id], application.Source, application.UserId, ct) == 0)
+            throw new RejectedException($"{fileName} has already been sent for {application.Job.Title}.");
+        return known;
+    }
+
+    private async Task<Reading> ReadProfileAsync(string fileName, string text, CancellationToken ct)
+    {
+        var available = await lists.ListAsync(ListKind.Categories, ct);
         var data = await structured.GetAsync<ProfileData>(
             $"""
             You read resumes and record facts from them. Use only what the resume states.
@@ -108,6 +121,6 @@ public class CandidateIngestionService(
             Math.Round(Math.Clamp(data.YearsExperience, 0, 60), 1),
             (data.Skills ?? []).Where(s => !string.IsNullOrWhiteSpace(s)).Take(12).ToList(),
             data.Summary?.Trim() ?? "");
-        return (profile, CategorizationService.Match(available, data.Category));
+        return new Reading(profile, CategorizationService.Match(available, data.Category), data.Seniority);
     }
 }

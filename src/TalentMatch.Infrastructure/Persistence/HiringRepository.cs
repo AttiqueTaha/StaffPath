@@ -42,10 +42,13 @@ public class HiringRepository(AppDatabase db) : IHiringRepository
 
     public async Task<List<Referral>> ListReferralsAsync(string userId, CancellationToken ct)
     {
+        // Every job of someone they brought to the company, or only the job they referred someone
+        // already known for.
         var rows = await db.QueryAsync("""
             SELECT c.Id, json_extract(c.ProfileJson, '$.name'), c.FileName, c.UploadedAt, j.Title, a.Stage
-            FROM Candidates c LEFT JOIN Applications a ON a.CandidateId = c.Id LEFT JOIN Jobs j ON j.Id = a.JobId
-            WHERE c.ReferredById = $user ORDER BY c.UploadedAt DESC
+            FROM Candidates c LEFT JOIN Applications a ON a.CandidateId = c.Id AND $user IN (c.ReferredById, a.ReferredById)
+                LEFT JOIN Jobs j ON j.Id = a.JobId
+            WHERE $user IN (c.ReferredById, a.ReferredById) ORDER BY c.UploadedAt DESC
             """,
             r => (Id: r.GetString(0), Name: r.GetString(1), File: r.GetString(2),
                 At: DateTime.Parse(r.GetString(3), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind), Job: Text(r, 4), Stage: Text(r, 5)),
@@ -70,12 +73,13 @@ public class HiringRepository(AppDatabase db) : IHiringRepository
 
     public async Task<Dashboard> GetDashboardAsync(DateTime now, CancellationToken ct)
     {
-        var jobs = await db.QueryAsync("SELECT Id, Title FROM Jobs ORDER BY CreatedAt DESC", r => (Id: r.GetString(0), Title: r.GetString(1)), ct);
+        var jobs = await db.QueryAsync("SELECT Id, Title, Status FROM Jobs WHERE Status <> 'Closed' ORDER BY CreatedAt DESC",
+            r => (Id: r.GetString(0), Title: r.GetString(1), Status: Enum.Parse<JobStatus>(r.GetString(2))), ct);
         var counts = await db.QueryAsync("SELECT JobId, Stage, COUNT(*) FROM Applications GROUP BY JobId, Stage",
             r => (JobId: r.GetString(0), Stage: Enum.Parse<Stage>(r.GetString(1)), Count: r.GetInt32(2)), ct);
 
         return new Dashboard(
-            jobs.Select(j => new JobProgress(j.Id, j.Title,
+            jobs.Select(j => new JobProgress(j.Id, j.Title, j.Status,
                 counts.Where(c => c.JobId == j.Id).ToDictionary(c => c.Stage, c => c.Count))).ToList(),
             await db.QueryAsync($"{InterviewQuery} WHERE i.StartsAt >= $now ORDER BY i.StartsAt LIMIT 10", ReadInterview, ct, ("$now", Stored(now))),
             await db.QueryAsync($"{InterviewQuery} WHERE i.StartsAt < $now AND i.Feedback = '' AND i.Rating IS NULL ORDER BY i.StartsAt DESC LIMIT 10",

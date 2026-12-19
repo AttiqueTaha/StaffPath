@@ -13,21 +13,21 @@ public class UserService(IUserRepository users, IPasswordHasher passwords, TimeP
         ("Emery Employee", "employee@demo.example", Role.Employee),
     ];
 
-    public async Task<UserView> CreateAsync(string name, string email, Role role, string temporaryPassword, CancellationToken ct)
+    public async Task<UserView> CreateAsync(string name, string email, IEnumerable<Role> roles, string temporaryPassword, CancellationToken ct)
     {
-        var user = NewUser(name, email, role, temporaryPassword, mustChangePassword: true);
+        var user = NewUser(name, email, roles, temporaryPassword, mustChangePassword: true);
         if (!await users.TryAddAsync(user, onlyIfFirst: false, ct))
             throw new RejectedException($"{user.Email} already has an account.");
         return UserView.From(user);
     }
 
-    // False if there is no such user. A changed role or a deactivation applies at once.
-    public async Task<bool> UpdateAsync(string id, string name, Role role, bool isActive, CancellationToken ct)
+    // False if there is no such user. Changed roles or a deactivation applies at once.
+    public async Task<bool> UpdateAsync(string id, string name, IEnumerable<Role> roles, bool isActive, CancellationToken ct)
     {
         if (await users.GetAsync(id, ct) is not { } user) return false;
 
-        var updated = user with { Name = Accounts.CheckName(name), Role = role, IsActive = isActive };
-        var accessChanged = updated.Role != user.Role || updated.IsActive != user.IsActive;
+        var updated = user with { Name = Accounts.CheckName(name), Roles = Accounts.CheckRoles(roles), IsActive = isActive };
+        var accessChanged = !updated.Roles.SequenceEqual(user.Roles) || updated.IsActive != user.IsActive;
         if (accessChanged) updated = updated with { SessionVersion = Accounts.NewId() };
 
         if (!await users.TryUpdateAsync(updated, ct)) throw new RejectedException("The app needs at least one active admin.");
@@ -57,7 +57,7 @@ public class UserService(IUserRepository users, IPasswordHasher passwords, TimeP
 
         foreach (var (name, email, role) in Demo)
         {
-            var user = NewUser(name, email, role, password, mustChangePassword: false);
+            var user = NewUser(name, email, [role], password, mustChangePassword: false);
             if (!await users.TryAddAsync(user, onlyIfFirst: false, ct))
             {
                 var existing = (await users.FindByEmailAsync(email, ct))!;
@@ -72,6 +72,6 @@ public class UserService(IUserRepository users, IPasswordHasher passwords, TimeP
         return new DemoUsers(password, result);
     }
 
-    private User NewUser(string name, string email, Role role, string password, bool mustChangePassword) =>
-        Accounts.NewUser(name, email, role, passwords.Hash(Accounts.CheckPassword(password)), mustChangePassword, time.GetUtcNow().UtcDateTime);
+    private User NewUser(string name, string email, IEnumerable<Role> roles, string password, bool mustChangePassword) =>
+        Accounts.NewUser(name, email, roles, passwords.Hash(Accounts.CheckPassword(password)), mustChangePassword, time.GetUtcNow().UtcDateTime);
 }

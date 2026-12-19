@@ -4,5 +4,5 @@ namespace TalentMatch.Application.Abstractions;
 public interface ICurrentUser
 {
     string Id { get; }
-    Role Role { get; }
+    IReadOnlyList<Role> Roles { get; }
 }
