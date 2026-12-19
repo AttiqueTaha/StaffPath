@@ -7,8 +7,14 @@ namespace TalentMatch.Infrastructure.Persistence;
 
 public class CandidateRepository(AppDatabase db) : ICandidateRepository
 {
-    private const string Columns =
-        "c.Id, c.FileName, c.UploadedAt, c.ProfileJson, c.IsScan, c.DuplicateOf, c.Email, c.CategoryId, c.IsActive, (SELECT Name FROM Users WHERE Id = c.ReferredById), c.Seniority";
+    // The referrer is whoever first sent their resume. For someone who was already in the library, it is
+    // whoever referred them for a job first.
+    private const string Columns = """
+        c.Id, c.FileName, c.UploadedAt, c.ProfileJson, c.IsScan, c.DuplicateOf, c.Email, c.CategoryId, c.IsActive,
+        (SELECT Name FROM Users WHERE Id = COALESCE(c.ReferredById,
+            (SELECT a.ReferredById FROM Applications a WHERE a.CandidateId = c.Id AND a.ReferredById IS NOT NULL ORDER BY a.AppliedAt LIMIT 1))),
+        c.Seniority
+        """;
 
     public Task<List<Candidate>> ListAsync(CancellationToken ct) =>
         db.QueryAsync($"SELECT {Columns} FROM Candidates c ORDER BY c.UploadedAt DESC", Read, ct);

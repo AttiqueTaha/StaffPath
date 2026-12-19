@@ -92,6 +92,7 @@ export function CandidatesPage({ hiring, roles, filters, openId, onSelect, onOpe
                     <button type="button" className="person" onClick={() => onSelect(c.id)} aria-current={c.id === openId}>
                       <strong>{c.profile.name}</strong>
                       <span>{c.profile.headline}</span>
+                      {c.referredBy && <span className="referred">Referred by {c.referredBy}</span>}
                       {fileNote(c, candidates) && <span>{fileNote(c, candidates)}</span>}
                     </button>
                   </td>

@@ -1,4 +1,4 @@
-import { matches } from "../filters";
+import { ANY_REFERRER, matches } from "../filters";
 import type { Filters } from "../filters";
 import { count, SENIORITY_LABEL } from "../format";
 import type { Hiring } from "../hooks/useHiring";
@@ -11,6 +11,7 @@ export function CandidateFilters({ hiring, filters, onFilters }: { hiring: Hirin
   const people = candidates.filter((c) => matches(c, { ...filters, categories: [] }));
   // Categories nobody has would only make the list longer.
   const used = lists.categories.filter((c) => filters.categories.includes(c.id) || candidates.some((p) => p.categoryId === c.id));
+  const referrers = [...new Set([filters.referrer === ANY_REFERRER ? "" : filters.referrer, ...candidates.map((c) => c.referredBy ?? "")])].filter(Boolean).sort();
   const toggle = (id: string) =>
     onFilters({ ...filters, categories: filters.categories.includes(id) ? filters.categories.filter((x) => x !== id) : [...filters.categories, id] });
 
@@ -27,7 +28,7 @@ export function CandidateFilters({ hiring, filters, onFilters }: { hiring: Hirin
   return (
     <div className="filters">
       <label htmlFor="search">Search</label>
-      <input id="search" type="search" placeholder="Name, skill or location" value={filters.text} onChange={(e) => onFilters({ ...filters, text: e.target.value })} />
+      <input id="search" type="search" placeholder="Name, skill, location or referrer" value={filters.text} onChange={(e) => onFilters({ ...filters, text: e.target.value })} />
 
       <label htmlFor="status">Status</label>
       <select id="status" value={filters.status} onChange={(e) => onFilters({ ...filters, status: e.target.value as Filters["status"] })}>
@@ -45,6 +46,17 @@ export function CandidateFilters({ hiring, filters, onFilters }: { hiring: Hirin
         {MIN_YEARS.map((n) => (
           <option key={n} value={n}>
             At least {count(n, "year")}
+          </option>
+        ))}
+      </select>
+
+      <label htmlFor="referrer">Referrals</label>
+      <select id="referrer" value={filters.referrer} onChange={(e) => onFilters({ ...filters, referrer: e.target.value })}>
+        <option value="">Everyone</option>
+        <option value={ANY_REFERRER}>Referred by any employee</option>
+        {referrers.map((name) => (
+          <option key={name} value={name}>
+            Referred by {name}
           </option>
         ))}
       </select>

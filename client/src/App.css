@@ -260,6 +260,7 @@ a.primary { text-decoration: none; display: inline-block; }
 .job-actions { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0 0 -8px; }
 .job-actions a { font-weight: 650; font-size: 15px; padding: 6px 8px; border-radius: 6px; text-decoration: none; }
 .job-actions a:hover { background: var(--tint); }
+.person .referred { justify-self: start; margin-top: 3px; padding: 1px 8px; border-radius: 5px; background: #d8eef0; color: var(--petrol); font-size: 14px; font-weight: 600; }
 .person .source { font-size: 14px; }
 .show-top { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 15px; }
 .job-form { max-width: 860px; }

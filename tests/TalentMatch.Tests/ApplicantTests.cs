@@ -130,6 +130,19 @@ public sealed class ApplicantTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Someone_already_in_the_library_shows_who_referred_them_later()
+    {
+        await (await _client.UploadAsync("/api/candidates", Updated)).ShouldSucceedAsync();
+        Assert.Null((await _client.PeopleAsync()).Single().ReferredBy);
+        var job = await _client.CreateJobWithAsync();
+        var (employee, _) = await _app.AddUserAsync(_client, Role.Employee);
+
+        await (await employee.ReferAsync(job, Updated)).ShouldSucceedAsync();
+
+        Assert.Equal("Test Employee", (await _client.PeopleAsync()).Single().ReferredBy);
+    }
+
+    [Fact]
     public async Task Keeping_the_newer_resume_in_the_same_job_keeps_the_stage_and_the_referrer()
     {
         var job = await _client.CreateJobWithAsync();

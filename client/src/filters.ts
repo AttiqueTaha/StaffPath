@@ -5,21 +5,25 @@ export interface Filters {
   categories: string[]; // Empty for all. "none" stands for people without one.
   seniority: Seniority | "";
   minYears: number;
+  referrer: string; // Empty for everyone, ANY_REFERRER, or an employee's name.
   status: "all" | "active" | "inactive";
 }
 
-export const NO_FILTERS: Filters = { text: "", categories: [], seniority: "", minYears: 0, status: "all" };
+export const ANY_REFERRER = "*";
+
+export const NO_FILTERS: Filters = { text: "", categories: [], seniority: "", minYears: 0, referrer: "", status: "all" };
 
 // Whether the text contains every word, in any order.
 export const hasWords = (text: string, words: string) => words.toLowerCase().trim().split(/\s+/).every((word) => text.toLowerCase().includes(word));
 
-const about = (c: Candidate) => [c.profile.name, c.profile.headline, c.profile.location, c.email ?? "", ...c.profile.skills].join(" ");
+const about = (c: Candidate) => [c.profile.name, c.profile.headline, c.profile.location, c.email ?? "", c.referredBy ?? "", ...c.profile.skills].join(" ");
 
 export function matches(c: Candidate, f: Filters): boolean {
   if (f.status !== "all" && c.isActive !== (f.status === "active")) return false;
   if (f.categories.length > 0 && !f.categories.includes(c.categoryId ?? "none")) return false;
   if (f.seniority && c.seniority !== f.seniority) return false;
   if (c.profile.yearsExperience < f.minYears) return false;
+  if (f.referrer && (f.referrer === ANY_REFERRER ? !c.referredBy : c.referredBy !== f.referrer)) return false;
   return hasWords(about(c), f.text);
 }
 

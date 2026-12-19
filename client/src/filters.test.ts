@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ALL_APPLICANTS, ALL_USERS, CURRENT_JOBS, matches, matchesApplicant, matchesJob, matchesUser, NO_FILTERS } from "./filters.ts";
+import { ALL_APPLICANTS, ANY_REFERRER, ALL_USERS, CURRENT_JOBS, matches, matchesApplicant, matchesJob, matchesUser, NO_FILTERS } from "./filters.ts";
 import type { ApplicationSource, Candidate, Job, JobCandidate, JobListItem, User } from "./types.ts";
 
 const person = (categoryId: string | null, more: Partial<Candidate> = {}) =>
@@ -15,10 +15,17 @@ test("people are found in any of the chosen categories", () => {
 });
 
 test("every filter has to match", () => {
-  assert.ok(matches(person("a"), { text: " lahore aid ", categories: ["a"], seniority: "mid", minYears: 4, status: "active" }));
+  assert.ok(matches(person("a"), { text: " lahore aid ", categories: ["a"], seniority: "mid", minYears: 4, referrer: "", status: "active" }));
   assert.ok(!matches(person("a"), { ...NO_FILTERS, seniority: "lead" }));
   assert.ok(!matches(person("a"), { ...NO_FILTERS, minYears: 5 }));
   assert.ok(!matches(person("a", { isActive: false }), { ...NO_FILTERS, status: "active" }));
+});
+
+test("people are found by who referred them", () => {
+  const people = [person("a"), person("a", { referredBy: "Dana" }), person("a", { referredBy: "Emery" })];
+  assert.deepEqual(people.map((c) => matches(c, { ...NO_FILTERS, referrer: ANY_REFERRER })), [false, true, true]);
+  assert.deepEqual(people.map((c) => matches(c, { ...NO_FILTERS, referrer: "Dana" })), [false, true, false]);
+  assert.deepEqual(people.map((c) => matches(c, { ...NO_FILTERS, text: "emery" })), [false, false, true]);
 });
 
 test("closed jobs are hidden until asked for", () => {
