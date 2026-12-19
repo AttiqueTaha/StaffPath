@@ -4,12 +4,6 @@ using TalentMatch.Application.Jobs;
 
 namespace TalentMatch.Application.Assistant;
 
-// Text goes back to the model; Candidates goes to the UI, which links to the people mentioned.
-public record ToolResult(string Text, List<CandidateRef> Candidates)
-{
-    public static ToolResult Message(string text) => new(text, []);
-}
-
 // The assistant's tools. None can change a stage, upload or delete anyone, so the worst a resume
 // with hidden instructions can do is skew an answer.
 //

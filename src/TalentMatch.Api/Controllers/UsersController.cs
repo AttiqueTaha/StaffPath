@@ -6,10 +6,6 @@ using TalentMatch.Domain;
 
 namespace TalentMatch.Api.Controllers;
 
-public record CreateUserRequest(string Name, string Email, Role Role, string Password);
-public record UpdateUserRequest(string Name, Role Role, bool IsActive);
-public record ResetPasswordRequest(string Password);
-
 [ApiController]
 [Route("api/users")]
 [Authorize(Policy = Policies.ManageUsers)]

@@ -3,13 +3,6 @@ using System.Text;
 
 namespace TalentMatch.Application.Accounts;
 
-public record UserView(string Id, string Name, string Email, Role Role, bool IsActive, bool MustChangePassword)
-{
-    public static UserView From(User u) => new(u.Id, u.Name, u.Email, u.Role, u.IsActive, u.MustChangePassword);
-}
-
-public record Session(string AccessToken, DateTime ExpiresAt, UserView User);
-
 // Sign-in with two tokens: a short-lived JWT sent with every request, and a long-lived random
 // refresh token that only buys a new JWT. Refresh tokens are stored as hashes and replaced on
 // every use, so a stolen copy stops working once either side uses it.

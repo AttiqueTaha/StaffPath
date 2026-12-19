@@ -6,10 +6,6 @@ using TalentMatch.Application.Accounts;
 
 namespace TalentMatch.Api.Controllers;
 
-public record SetupRequest(string Name, string Email, string Password);
-public record LoginRequest(string Email, string Password);
-public record ChangePasswordRequest(string CurrentPassword, string NewPassword);
-
 [ApiController]
 [Route("api/auth")]
 public class AuthController(AuthService auth, IUserRepository users) : ControllerBase

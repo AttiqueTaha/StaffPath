@@ -2,13 +2,6 @@ using TalentMatch.Application.Candidates;
 
 namespace TalentMatch.Application.Hiring;
 
-public record MyInterview(Interview Interview, Candidate Candidate, string ResumeText, List<Requirement> Requirements, List<Verdict> Verdicts);
-
-public record ReferralStage(string JobTitle, Stage Stage);
-
-// Deliberately small: no score, reasons, notes or feedback.
-public record Referral(string CandidateName, string FileName, DateTime AddedAt, List<ReferralStage> Stages);
-
 // What every employee can do: interviews assigned to them, and people they referred. Everything
 // is looked up by the signed-in user's id, so nobody can open someone else's.
 public class MyWorkService(

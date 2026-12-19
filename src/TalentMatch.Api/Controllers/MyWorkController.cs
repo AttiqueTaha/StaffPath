@@ -3,8 +3,6 @@ using TalentMatch.Application.Hiring;
 
 namespace TalentMatch.Api.Controllers;
 
-public record FeedbackRequest(string Feedback, int Rating);
-
 // Open to every signed-in role.
 [ApiController]
 [Route("api/my")]
