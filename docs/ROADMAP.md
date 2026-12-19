@@ -66,16 +66,17 @@ Later: a public careers page, where people apply by themselves.
 
 ## 2. Interview process and email
 
-- **Email** from the company's own domain, through any mail provider: interview invitations and reminders, account invitations, password resets, and offer or rejection emails from a template. A person reviews offers and rejections before they go out. The mail password is stored outside the repository.
-- **Rounds:** HR, then one or more technical rounds, then a final HR round. A job can define its own.
-- **Scorecards:** a template per kind of round, with criteria and a maximum score for each. The total is calculated.
+- **Email** from the company's own domain, through any mail provider: interview invitations, changes and reminders, account invitations and password resets go out automatically. Offers and rejections are written from a template and wait until a person reads and sends them. The mail password is stored outside the repository.
+- **Rounds:** HR, then one or more technical rounds, then a final HR round. The company defines its standard rounds once. Each new job starts with them and can add, remove or reorder its own.
+- **Scorecards:** a template per kind of round, with criteria and a maximum score for each. The total is calculated. Each round has a pass mark, and the app suggests Next round, Hold or Reject. A person confirms it.
   - HR example: communication, knowledge, relevant experience, stability, salary fit, cultural fit, problem-solving, learning attitude and overall impression.
   - Technical example: technical skills, system design, communication, problem-solving, teamwork and cultural fit.
+- **Who sees scores:** interviewers see each other's scores and feedback only after giving their own. The hiring team sees everything.
 - **Question lists** per job or category, with the answers recorded.
-- **More candidate details:** current and expected salary, agreed salary, notice period, earliest start, preferred hours and LinkedIn.
+- **More candidate details:** current and expected salary, agreed salary, notice period, earliest start, preferred hours and LinkedIn. Salaries are visible to the same people as the job's budget, with a warning when the expected salary is above it. They are kept apart from the candidate in the same way as the budget.
 - **A manual level** (top, medium, low) next to the AI score, so a person's judgement is kept separately.
 - **More outcomes:** on hold, "consider in future", and whether the final email was sent.
-- **Do not hire:** a restricted flag that needs a reason, an author and a review date. Never shown to the AI.
+- **Do not hire:** HR can suggest it, and an HR manager or admin decides. It needs a reason and a review date, and records who set it and when. HR sees a warning if the person applies again. Never shown to the AI.
 
 ## 3. Employees and documents
 
