@@ -14,7 +14,7 @@ const TOP_N_CHOICES = [3, 5, 10, 20];
 
 type Tab = "ranking" | "applicants" | Stage | "details";
 const TABS: Tab[] = ["ranking", "applicants", ...STAGES.slice(1), "details"];
-const tabLabel = (t: Tab) => (t === "ranking" ? "Ranking" : t === "applicants" ? "All applicants" : t === "details" ? "Details" : STAGE_LABEL[t]);
+const tabLabel = (t: Tab) => (t === "ranking" ? "Ranking" : t === "applicants" ? "Applicants" : t === "details" ? "Details" : STAGE_LABEL[t]);
 
 const NEXT: Record<JobStatus, [JobStatus, string][]> = {
   draft: [["open", "Open job"], ["closed", "Close"]],

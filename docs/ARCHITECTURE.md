@@ -14,12 +14,14 @@ Infrastructure ───────┘
 
 | Project | Contents | May use |
 |---|---|---|
-| [Domain](../src/TalentMatch.Domain) | Candidates, jobs, stages, users, and the rules about them: scoring, quote checks, duplicates, permissions | Nothing else, not even a package |
+| [Domain](../src/TalentMatch.Domain) | Candidates, jobs, stages, company lists, users, and the rules about them: scoring, quote checks, duplicates, permissions | Nothing else, not even a package |
 | [Application](../src/TalentMatch.Application) | Use cases, grouped by module, and interfaces for everything external | Domain |
 | [Infrastructure](../src/TalentMatch.Infrastructure) | SQLite, the AI provider, PDF reading, password hashing and tokens | Application, Domain |
 | [Api](../src/TalentMatch.Api) | HTTP endpoints, authorization and error messages. Connects the layers at startup. | All, but endpoints use only Application and Domain |
 
 Controllers call a use case when there is a rule to apply, and a repository interface directly for plain reads and deletes.
+
+Each type has its own file, in a folder per module: Accounts, Candidates, Company, Hiring and Jobs. Namespaces don't repeat the module, so moving a file doesn't change the code that uses it.
 
 The client is in `client/`. [useHiring](../client/src/hooks/useHiring.ts) holds the recruiting data and actions, and each page is one file in `client/src/pages`.
 
@@ -28,33 +30,74 @@ The client is in `client/`. [useHiring](../client/src/hooks/useHiring.ts) holds 
 The [roadmap](ROADMAP.md) lists the planned modules and what each must do. They are all added the same way:
 
 1. Put the entities and rules in Domain.
-2. Create a folder in Application with the use cases, and add a repository interface to `Abstractions`.
-3. Implement the interface in Infrastructure, and add the tables to [AppDatabase](../src/TalentMatch.Infrastructure/Persistence/AppDatabase.cs).
-4. Add the permission to [User.cs](../src/TalentMatch.Domain/User.cs), a policy to [Auth.cs](../src/TalentMatch.Api/Auth.cs), and a controller.
+2. Create a folder in Application with the use cases, and add a repository interface to its folder in `Abstractions`.
+3. Implement the interface in Infrastructure, and add the tables to [AppDatabase](../src/TalentMatch.Infrastructure/Persistence/AppDatabase.cs). Raise `Version` there and add the upgrade for existing databases.
+4. Add the permission to [Permissions.cs](../src/TalentMatch.Domain/Accounts/Permissions.cs), a policy to [AuthSetup.cs](../src/TalentMatch.Api/Auth/AuthSetup.cs), and a controller.
 5. Register the classes in both `DependencyInjection.cs` files.
 
 Before payroll or many simultaneous users, move from SQLite to PostgreSQL or SQL Server. Only `Infrastructure/Persistence` changes. Use proper migrations from then on, instead of the upgrade code in `AppDatabase`.
 
+### Upgrading a database
+
+The database file stores its version. When a newer app opens an older file, it first saves a copy in a `backups` folder next to it, then upgrades in one transaction. An older app refuses to open a newer file.
+
+## Jobs
+
+[JobService](../src/TalentMatch.Application/Jobs/JobService.cs) creates and changes jobs, and records who did it. [ApplicantService](../src/TalentMatch.Application/Jobs/ApplicantService.cs) brings people into a job's process.
+
+**Status.** Draft, Open, On hold or Closed. Only an open job whose closing date hasn't passed accepts new people. People already in the process can still be moved in any status.
+
+**Applicants.** A row in `Applications` means someone is in the job's process, and its `Source` says how they got there: they applied, an employee referred them, or they came from the library. Moving someone from the library to any stage adds the row. One person can be in several jobs, with a separate stage in each.
+
+**Categories.** A new resume uploaded to a job takes the job's category. Someone already in the library keeps theirs, whichever job they are added to.
+
+**The checklist** is read from the description once. Editing the description doesn't change it, so saved checks stay valid. Reading it again is a separate action that clears them.
+
+### The maximum budget
+
+It is confidential, so it is kept apart at every layer instead of being filtered out:
+
+- [JobBudget](../src/TalentMatch.Domain/Jobs/JobBudget.cs) isn't a property of `Job`. Everything that talks to the AI or serves employees works with a `Job`.
+- It has its own table and its own repository interface. Only `JobService` may depend on that interface, and a test checks it.
+- It leaves the API from one address, `/api/jobs/{id}/budget`, with its own permission.
+- The job's history says that the budget changed, not to what.
+
+Use the same pattern for salaries, bank details and identity numbers in later modules.
+
+## Company lists
+
+Categories, departments and job types belong to the company, so the code never depends on what is in them. [ListRepository](../src/TalentMatch.Infrastructure/Persistence/ListRepository.cs) serves all three. A new installation starts with empty lists and offers [starter lists](../src/TalentMatch.Application/Company/ListStarters.cs) for several industries.
+
+Renaming keeps every assignment, because records refer to an item by ID. Merging moves them to another item. Deleting leaves them without one.
+
+Each list has its own table, so later modules can add settings to it. Payroll, for example, needs to know how each job type is paid.
+
+To add a list, add it to `ListKind`, describe it in `ListRepository`, and create its table.
+
 ## Accounts and roles
+
+A person can hold several roles and may do whatever any of them allows.
 
 | | Employee | HR | HR manager | Admin |
 |---|---|---|---|---|
 | Give feedback on own interviews, refer people | Yes | Yes | Yes | Yes |
-| Resumes, jobs, ranking, assistant, shortlist, interview, reject | | Yes | Yes | Yes |
-| Offers and hires, categories, deleting candidates and jobs | | | Yes | Yes |
+| Resumes, jobs, budgets, ranking, assistant, shortlist, interview, reject | | Yes | Yes | Yes |
+| Offers and hires, company lists, deleting candidates and jobs | | | Yes | Yes |
 | User accounts | | | | Yes |
 
 An HR user can replace an older resume when resolving a duplicate, although that deletes the old one.
 
-Employees reach only `/api/my/...`, where everything is looked up by their own user ID. They see a candidate's resume only for an interview assigned to them, and a referral's stage without scores or reasons.
+Employees reach only `/api/my/...`, where everything is looked up by their own user ID. They see a candidate's resume only for an interview assigned to them, a referral's stage without scores or reasons, and the title, terms and description of open jobs.
 
 **Every endpoint needs a sign-in unless it is marked `[AllowAnonymous]`.** A test lists the five that are.
+
+**The first admin** needs a one-time [setup code](../src/TalentMatch.Application/Accounts/SetupCode.cs), printed in the API window while there are no accounts. Without it, whoever found a new installation first could claim it.
 
 ### Sessions
 
 - Signing in returns a **JWT** valid for 15 minutes. The client keeps it in memory only.
 - A **refresh token** valid for 7 days goes in an `HttpOnly`, `SameSite=Strict` cookie. It is stored as a hash and replaced on each use. Reusing an old one ends all of that user's sessions, apart from a 30-second allowance for two tabs refreshing at once.
-- Each request also checks that the account is active and its session version is current, so deactivating someone, changing their role or resetting their password works at once.
+- Each request also checks that the account is active and its session version is current, so deactivating someone, changing their roles or resetting their password works at once.
 - A temporary password must be changed before anything else is allowed.
 - Sign-in attempts are limited to 10 a minute per address.
 - The signing key is created on first run in `data/jwt.key`. Set `Jwt:Key` instead when running more than one server.
@@ -69,18 +112,22 @@ Accounts are deactivated rather than deleted, so past records keep their names.
 2. If there is almost no text, treat the file as a scan: render up to six pages as images and have the AI copy out the words.
 3. Reject files that are damaged, unreadable, not a resume or already added.
 4. Split the text into overlapping chunks of about 200 words and embed them.
-5. Ask the AI for a profile and the best-matching category.
-6. Save everything in one transaction.
+5. Ask the AI for a profile, the best-matching category and a seniority.
+6. Save everything in one transaction, including the application if the resume was sent for a job.
+
+If the same file is sent for another job, the person joins that job instead of being added twice.
+
+**Sorting again.** [CategorizationService](../src/TalentMatch.Application/Candidates/CategorizationService.cs) suggests a category and seniority for people who are already in the library, for example after the list of categories changes. It reads the resume with the name, email address and phone number removed, a few people per request.
 
 For a scan, quotes are checked against the AI's copy of the text, so a reading mistake can pass the check. The app labels these candidates so the user knows to look at the original.
 
-**Updated resumes.** Each new resume is compared with existing ones by email address, then by name. A match is stored in `DuplicateOf` and the user is asked what to do. Nothing is replaced automatically, because people share names. Keeping one version deletes the other with its saved checks, and moves stages, interviews, notes and the referral across.
+**Updated resumes.** Each new resume is compared with existing ones by email address, then by name. A match is stored in `DuplicateOf` and the user is asked what to do. Nothing is replaced automatically, because people share names. Keeping one version deletes the other with its saved checks, and moves stages, interviews, notes and the referral across. If both were in the same job, a stage someone chose beats New.
 
 ## Ranking
 
-[RankingService](../src/TalentMatch.Application/Jobs/RankingService.cs) works in two stages, because checking every resume in detail would be slow and expensive. Only people who are active, in the job's category and not rejected take part.
+[RankingService](../src/TalentMatch.Application/Jobs/RankingService.cs) works in two stages, because checking every resume in detail would be slow and expensive. Each job chooses who takes part: applicants, referrals, the library (active people in the job's category who aren't in its process), or any combination. Rejected and inactive people never do.
 
-**Retrieve.** Each requirement is embedded and compared with every resume's chunks. A resume's rough fit is the average of its best match for each requirement. To return the top N, the app checks the best 2N resumes, or N + 5 if that is more. The margin matters because rough fit and real fit disagree near the cut-off.
+**Retrieve.** Each requirement is embedded and compared with every chunk of those resumes. A resume's rough fit is the average of its best match for each requirement. To return the top N, the app checks the best 2N resumes, or N + 5 if that is more. The margin matters because rough fit and real fit disagree near the cut-off.
 
 **Check.** The AI receives one resume and the checklist, and returns a status, quotes and a note for each requirement. Names and contact details are removed first.
 

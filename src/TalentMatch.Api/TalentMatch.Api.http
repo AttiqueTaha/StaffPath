@@ -12,19 +12,29 @@ Content-Type: application/json
 GET {{host}}/api/candidates
 Authorization: Bearer {{token}}
 
-### Add a sample resume
-POST {{host}}/api/samples/amara-okafor.pdf
-Authorization: Bearer {{token}}
-
 ### Create a job (reads the requirements from the description)
 POST {{host}}/api/jobs
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "title": "Backend Engineer",
-  "description": "We need 3+ years of C#, experience building REST APIs and good SQL. Docker is a plus."
+  "details": {
+    "title": "Backend Engineer",
+    "description": "We need 3+ years of C#, experience building REST APIs and good SQL. Docker is a plus.",
+    "budget": { "amount": 60000, "currency": "EUR", "period": "year" }
+  }
 }
+
+### Add a sample resume to the job
+POST {{host}}/api/samples/amara-okafor.pdf?jobId={{jobId}}
+Authorization: Bearer {{token}}
+
+### Choose who is ranked: applicants, referrals, library
+PUT {{host}}/api/jobs/{{jobId}}/ranked-groups
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "groups": ["applicants", "referrals", "library"] }
 
 ### Rank the top 5 for a job (checks resumes that haven't been checked yet)
 POST {{host}}/api/jobs/{{jobId}}/ranking

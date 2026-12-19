@@ -28,7 +28,7 @@ export const sourceText = (a: JobApplication | null) =>
 export const nameOf = (list: ListItem[], id: string | null) => list.find((x) => x.id === id)?.name ?? null;
 
 export const money = (b: JobBudget) =>
-  `${new Intl.NumberFormat(undefined, { style: "currency", currency: b.currency, currencyDisplay: "code", minimumFractionDigits: 0 }).format(b.amount)} ${PAY_PERIOD_LABEL[b.period]}`;
+  `${new Intl.NumberFormat(undefined, { style: "currency", currency: b.currency, currencyDisplay: "code", trailingZeroDisplay: "stripIfInteger" }).format(b.amount)} ${PAY_PERIOD_LABEL[b.period]}`;
 
 // These hide what a role can't use. The API enforces the same rules (Permissions.cs in Domain).
 export const canManageHiring = (roles: Role[]) => roles.includes("hrManager") || roles.includes("admin");
