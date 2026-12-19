@@ -45,6 +45,7 @@ builder.Services.AddSingleton<CandidateStore>();
 builder.Services.AddSingleton<JobStore>();
 builder.Services.AddSingleton<ConversationStore>();
 builder.Services.AddScoped<StructuredOutput>();
+builder.Services.AddScoped<ScannedResumeReader>();
 builder.Services.AddScoped<CandidateIngestionService>();
 builder.Services.AddScoped<JobService>();
 builder.Services.AddScoped<RankingService>();

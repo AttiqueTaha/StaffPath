@@ -1,4 +1,4 @@
-import type { MatchStatus } from "./types";
+import type { Candidate, MatchStatus } from "./types";
 
 export const STATUS_LABEL: Record<MatchStatus, string> = { met: "Met", partial: "Partly met", missing: "Not shown" };
 
@@ -11,6 +11,15 @@ export function years(n: number): string {
 }
 
 export const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+
+export const addedOn = (c: Candidate) =>
+  `added ${new Date(c.uploadedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`;
+
+// Tells apart people who share a name. Empty for everyone else.
+export function fileNote(c: Candidate, all: Candidate[]): string {
+  const key = (x: Candidate) => x.profile.name.trim().replace(/\s+/g, " ").toUpperCase();
+  return all.some((x) => x.id !== c.id && key(x) === key(c)) ? `${c.fileName}, ${addedOn(c)}` : "";
+}
 
 // For reading answers aloud, where symbols would be spoken.
 export const plainText = (markdown: string) => markdown.replace(/[*#]/g, "");

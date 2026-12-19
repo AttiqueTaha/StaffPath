@@ -53,7 +53,7 @@ public class RecruitingAssistant(IChatService chat, AgentTools tools, JobStore j
 
             // Only people the answer names: a search also returns near misses.
             var named = mentioned.DistinctBy(c => c.Id)
-                .Where(c => answer.Contains(c.Name, StringComparison.OrdinalIgnoreCase)).ToList();
+                .Where(c => answer.Contains(c.Name.Split(" (resume ")[0], StringComparison.OrdinalIgnoreCase)).ToList();
             return new ChatResponse(answer, named, trace, id);
         }
     }

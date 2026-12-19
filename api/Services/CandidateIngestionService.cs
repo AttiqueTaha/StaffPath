@@ -7,10 +7,11 @@ namespace TalentMatch.Api.Services;
 // A problem with the uploaded file itself, worded for the person who uploaded it.
 public class ResumeRejectedException(string message) : Exception(message);
 
-// PDF -> text -> (chunks -> embeddings) + (profile) -> storage.
+// PDF -> text (read from page images if it's a scan) -> (chunks -> embeddings) + (profile) -> storage.
 public class CandidateIngestionService(
-    OpenAiCompatibleEmbeddingService embeddings, StructuredOutput structured, CandidateStore store)
+    OpenAiCompatibleEmbeddingService embeddings, StructuredOutput structured, ScannedResumeReader scans, CandidateStore store)
 {
+    private const int MinResumeChars = 50;
     private const int MaxResumeChars = 30_000;
 
     private static readonly ToolDefinition SubmitProfile = new(
@@ -37,10 +38,14 @@ public class CandidateIngestionService(
 
     public async Task<CandidateSummary> IngestAsync(string fileName, Stream pdf, CancellationToken ct)
     {
+        using var buffer = new MemoryStream();
+        await pdf.CopyToAsync(buffer, ct);
+        buffer.Position = 0;
+
         string text;
         try
         {
-            text = PdfTextExtractor.ExtractText(pdf).Trim();
+            text = PdfTextExtractor.ExtractText(buffer).Trim();
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -48,26 +53,32 @@ public class CandidateIngestionService(
             throw new ResumeRejectedException($"{fileName} couldn't be read. It may be damaged or password-protected.");
         }
 
-        if (text.Length < 50)
-            throw new ResumeRejectedException($"{fileName} has no readable text. Scanned resumes need text recognition (OCR) first.");
-        if (text.Length > MaxResumeChars)
-            throw new ResumeRejectedException($"{fileName} is too long to be a resume (over {MaxResumeChars:N0} characters).");
-
-        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+        // A scan is identified by its file, because the model may word the text differently each time.
+        var isScan = text.Length < MinResumeChars;
+        var hash = Convert.ToHexString(SHA256.HashData(isScan ? buffer.ToArray() : Encoding.UTF8.GetBytes(text)));
         if (await store.ExistsWithHashAsync(hash, ct))
             throw new ResumeRejectedException($"{fileName} has already been added.");
+
+        if (isScan)
+        {
+            text = await scans.ReadAsync(fileName, buffer.ToArray(), ct) ?? "";
+            if (text.Length < MinResumeChars)
+                throw new ResumeRejectedException($"{fileName} has no readable text, even after scanning its pages. Try a clearer copy.");
+        }
+
+        if (text.Length > MaxResumeChars)
+            throw new ResumeRejectedException($"{fileName} is too long to be a resume (over {MaxResumeChars:N0} characters).");
 
         var chunks = TextChunker.Chunk(text);
         var vectors = embeddings.EmbedAsync(chunks, ct);
         var profile = ReadProfileAsync(fileName, text, ct);
         await Task.WhenAll(vectors, profile);
 
-        var candidate = new CandidateDetail(Guid.NewGuid().ToString("N"), fileName, DateTime.UtcNow, await profile, text);
-        // The early check above saves AI calls; this catches the same file uploaded twice at once.
-        if (!await store.TryAddAsync(candidate, hash, chunks, await vectors, ct))
-            throw new ResumeRejectedException($"{fileName} has already been added.");
+        var candidate = new CandidateDetail(Guid.NewGuid().ToString("N"), fileName, DateTime.UtcNow, await profile, isScan, text);
 
-        return new CandidateSummary(candidate.Id, fileName, candidate.UploadedAt, candidate.Profile);
+        // The early check above saves AI calls; this catches the same file uploaded twice at once.
+        return await store.TryAddAsync(candidate, hash, chunks, await vectors, ct)
+            ?? throw new ResumeRejectedException($"{fileName} has already been added.");
     }
 
     private async Task<CandidateProfile> ReadProfileAsync(string fileName, string text, CancellationToken ct)

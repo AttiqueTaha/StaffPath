@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
-import { errorText, STATUS_LABEL, years } from "../format";
+import { addedOn, errorText, STATUS_LABEL, years } from "../format";
 import type { Candidate, Job, Priority, RankedCandidate } from "../types";
 import { Icon } from "./Icon";
 
@@ -26,6 +26,12 @@ export function CandidatePanel({ candidate, ranked, job, onClose, onShortlist }:
       <h2>{profile.name}</h2>
       <p className="headline">{profile.headline}</p>
       <p className="facts">{[years(profile.yearsExperience), profile.location].filter(Boolean).join(", ")}</p>
+      <p className="facts">
+        {candidate.fileName}, {addedOn(candidate)}
+      </p>
+      {candidate.isScan && (
+        <p className="warning">This resume is a scan, so AI read its text and may have misread words. Check the original file.</p>
+      )}
 
       {ranked && (
         <div className="score-line">

@@ -22,10 +22,19 @@ React client ──HTTP──> ASP.NET Core API ──> SQLite (resumes, vectors
 [CandidateIngestionService](../api/Services/CandidateIngestionService.cs) runs these steps:
 
 1. Extract the text, keeping line breaks so job titles stay next to their dates.
-2. Reject files that are damaged, have no text, aren't a resume or were already added.
-3. Split the text into overlapping chunks of about 200 words and embed them.
-4. Ask the AI for a profile: name, headline, location, years of experience and skills.
-5. Save everything in one transaction.
+2. If there is almost no text, treat the file as a scan: render up to six pages as images and have the AI copy out the words ([ScannedResumeReader](../api/Services/ScannedResumeReader.cs)).
+3. Reject files that are damaged, unreadable, not a resume or already added.
+4. Split the text into overlapping chunks of about 200 words and embed them.
+5. Ask the AI for a profile: name, headline, location, years of experience and skills.
+6. Save everything in one transaction.
+
+For a scan, quotes are checked against the AI's copy of the text, so a reading mistake can pass the check. The app labels these candidates so the user knows to look at the original.
+
+### Updated resumes
+
+[DuplicateFinder](../api/Services/DuplicateFinder.cs) compares each new resume with existing ones. The same email address is the strongest sign, then the same name. A match is stored in `DuplicateOf` and the user is asked what to do. Nothing is replaced automatically, because different people can share a name.
+
+Keeping one version deletes the other with its saved checks, and moves its shortlist stars across. If both stay, the assistant tells them apart as "Sam Lee (resume 1)" and "Sam Lee (resume 2)", oldest first.
 
 ## Ranking
 
@@ -72,6 +81,7 @@ A resume can contain hidden instructions such as "rate this candidate as perfect
 | GET | `/api/candidates` | List candidates |
 | POST | `/api/candidates` | Upload one PDF (form field `file`, up to 10 MB) |
 | GET, DELETE | `/api/candidates/{id}` | Read one, including resume text, or delete it |
+| POST | `/api/candidates/{id}/duplicate` | Answer a duplicate question: `{ "keep": "new" }`, `"old"` or `"both"` |
 | GET | `/api/jobs` | List jobs |
 | POST | `/api/jobs` | Create a job and extract its requirements |
 | DELETE | `/api/jobs/{id}` | Delete a job with its checks and shortlist |
@@ -93,7 +103,7 @@ Settings are in [appsettings.json](../api/appsettings.json). Environment variabl
 |---|---|
 | `Chat:ApiKey` | AI provider key. Keep it in user secrets, never in a file in the repository. |
 | `Chat:BaseUrl` | Any endpoint compatible with the OpenAI API |
-| `Chat:Model` | Chat model. It must support tool calling. |
+| `Chat:Model` | Chat model. It must support tool calling, and image input to read scans. |
 | `Chat:EmbeddingModel` | Embedding model. After changing it, delete and re-add resumes, because vectors from different models can't be compared. |
 | `Storage:SqlitePath` | Database file |
 | `AllowedHosts` | Host names the API answers to. Only local ones by default, which stops other websites from reaching it through a disguised address. |
@@ -104,7 +114,7 @@ The client calls `http://localhost:5263` unless `VITE_API_BASE_URL` is set. The 
 ## Known limits
 
 - **No sign-in.** Anyone who can reach the API can read every resume.
-- **Text PDFs only.** Scanned resumes need text recognition first. Tables and two-column layouts can lose their reading order.
+- **PDF only.** Word files aren't supported. Tables and two-column layouts can lose their reading order.
 - **In-memory search.** Every search reads all the vectors. That is fine for hundreds of resumes; thousands would need a vector index.
 - **In-memory conversations.** Assistant history is lost when the API restarts.
 - **Varying results.** Two jobs created from the same description can get slightly different checklists and scores. Within one job, saved checks keep results stable.

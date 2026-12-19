@@ -17,7 +17,8 @@ public record ToolResult(string Text, List<CandidateRef> Candidates)
 //   - Each tool answers one recruiter question, so descriptions don't overlap.
 //   - The open job is supplied by the server. The model never handles a job id it could get wrong.
 //   - People are identified by name, as the user does. Unknown or ambiguous names come back as
-//     a message listing the options, so the model can correct itself.
+//     a message listing the options, so the model can correct itself. People who share a name
+//     get a number, such as "Sam Lee (resume 2)", which every tool accepts and returns.
 //   - Scores come from RankingService, so chat and screen can't disagree.
 //   - Tools that need a job aren't offered when no job is open.
 public class AgentTools(
@@ -103,25 +104,27 @@ public class AgentTools(
                 ? $"Nobody has {minYears:0.#} or more years of experience."
                 : "No resumes have been added yet.");
 
+        var labels = Labels(await candidates.ListAsync(ct));
+
         // Nearest is not the same as relevant: a search always returns its closest passages.
         return new ToolResult(
             "Closest passages, best first. They may not actually match, so read each before naming the person.\n\n" +
             string.Join("\n\n", hits.Select(h =>
-                $"{h.Name} ({h.Headline}, {h.YearsExperience:0.#} years, similarity {h.Score:F2})\n{h.Passage}")),
-            hits.Select(h => new CandidateRef(h.CandidateId, h.Name)).ToList());
+                $"{labels.GetValueOrDefault(h.CandidateId, h.Name)} ({h.Headline}, {h.YearsExperience:0.#} years, similarity {h.Score:F2})\n{h.Passage}")),
+            hits.Select(h => new CandidateRef(h.CandidateId, labels.GetValueOrDefault(h.CandidateId, h.Name))).ToList());
     }
 
     private async Task<ToolResult> ProfileAsync(string name, CancellationToken ct)
     {
-        var (found, problem) = await ResolveAsync(name, ct);
+        var (found, label, problem) = await ResolveAsync(name, ct);
         if (found is null) return ToolResult.Message(problem);
 
         var detail = await candidates.GetAsync(found.Id, ct);
         if (detail is null) return ToolResult.Message($"{name} was just removed.");
 
         return new ToolResult(
-            $"{detail.Profile.Name}, {detail.Profile.Headline}, {detail.Profile.YearsExperience:0.#} years\n\n<resume>\n{detail.ResumeText}\n</resume>",
-            [Ref(found)]);
+            $"{label}, {detail.Profile.Headline}, {detail.Profile.YearsExperience:0.#} years\n\n<resume>\n{detail.ResumeText}\n</resume>",
+            [new CandidateRef(found.Id, label)]);
     }
 
     private async Task<ToolResult> RankAsync(Job job, int topN, CancellationToken ct)
@@ -129,6 +132,9 @@ public class AgentTools(
         var result = await ranking.RankAsync(job, topN, ct);
         var top = result.Results.Where(r => r.Rank <= topN).ToList();
         if (result.TotalCandidates == 0) return ToolResult.Message("No resumes have been added yet.");
+
+        var labels = Labels(await candidates.ListAsync(ct));
+        string Label(CandidateSummary c) => labels.GetValueOrDefault(c.Id, c.Profile.Name);
 
         var text = new StringBuilder($"Top {top.Count} of {result.TotalCandidates} for {job.Title}:\n");
         foreach (var r in top)
@@ -138,14 +144,14 @@ public class AgentTools(
                 .Select(q => $"{q.Text} ({MatchScorer.StatusOf(q, r.Verdicts).ToString().ToLowerInvariant()})")
                 .ToList();
             text.AppendLine(
-                $"{r.Rank}. {r.Candidate.Profile.Name} - {r.Score}/100, {r.MustHavesMet} of {r.MustHavesTotal} must-haves met" +
+                $"{r.Rank}. {Label(r.Candidate)} - {r.Score}/100, {r.MustHavesMet} of {r.MustHavesTotal} must-haves met" +
                 (notMet.Count > 0 ? $". Not fully met: {string.Join("; ", notMet)}" : ""));
         }
 
         if (result.CouldNotCheck.Count > 0)
             text.AppendLine($"Not included because their check failed: {string.Join(", ", result.CouldNotCheck)}. Tell the user.");
 
-        return new ToolResult(text.ToString(), top.Select(r => Ref(r.Candidate)).ToList());
+        return new ToolResult(text.ToString(), top.Select(r => new CandidateRef(r.Candidate.Id, Label(r.Candidate))).ToList());
     }
 
     private async Task<ToolResult> CompareAsync(Job job, List<string> names, CancellationToken ct)
@@ -153,64 +159,76 @@ public class AgentTools(
         if (names.Count is < 2 or > 3)
             return ToolResult.Message("Give two or three names. For a longer list, use rank_candidates.");
 
-        var people = new List<(CandidateSummary Candidate, List<Verdict> Verdicts)>();
+        var people = new List<(CandidateSummary Candidate, string Label, List<Verdict> Verdicts)>();
         foreach (var name in names)
         {
-            var (found, problem) = await ResolveAsync(name, ct);
+            var (found, label, problem) = await ResolveAsync(name, ct);
             if (found is null) return ToolResult.Message(problem);
             if (people.Any(p => p.Candidate.Id == found.Id))
                 return ToolResult.Message($"'{name}' is the same person as another name in the list.");
-            people.Add((found, await ranking.GetOrEvaluateAsync(job, found.Id, ct)));
+            people.Add((found, label, await ranking.GetOrEvaluateAsync(job, found.Id, ct)));
         }
 
         var text = new StringBuilder();
-        foreach (var (candidate, verdicts) in people)
-            text.AppendLine($"{candidate.Profile.Name}: {MatchScorer.Score(job.Requirements, verdicts)}/100, {candidate.Profile.YearsExperience:0.#} years");
+        foreach (var (candidate, label, verdicts) in people)
+            text.AppendLine($"{label}: {MatchScorer.Score(job.Requirements, verdicts)}/100, {candidate.Profile.YearsExperience:0.#} years");
 
         foreach (var requirement in job.Requirements)
         {
-            text.AppendLine($"\n{requirement.Text} ({Label(requirement)})");
-            foreach (var (candidate, verdicts) in people)
-                text.AppendLine($"  {candidate.Profile.Name}: {Describe(requirement, verdicts)}");
+            text.AppendLine($"\n{requirement.Text} ({Importance(requirement)})");
+            foreach (var (_, label, verdicts) in people)
+                text.AppendLine($"  {label}: {Describe(requirement, verdicts)}");
         }
 
-        return new ToolResult(text.ToString(), people.Select(p => Ref(p.Candidate)).ToList());
+        return new ToolResult(text.ToString(), people.Select(p => new CandidateRef(p.Candidate.Id, p.Label)).ToList());
     }
 
     private async Task<ToolResult> GapsAsync(Job job, string name, CancellationToken ct)
     {
-        var (found, problem) = await ResolveAsync(name, ct);
+        var (found, label, problem) = await ResolveAsync(name, ct);
         if (found is null) return ToolResult.Message(problem);
 
         var verdicts = await ranking.GetOrEvaluateAsync(job, found.Id, ct);
         var gaps = job.Requirements.Where(r => MatchScorer.StatusOf(r, verdicts) != MatchStatus.Met).ToList();
 
         var text = gaps.Count == 0
-            ? $"{found.Profile.Name} meets every requirement for {job.Title}."
-            : $"Gaps for {found.Profile.Name} against {job.Title}:\n" +
-              string.Join('\n', gaps.Select(r => $"- {r.Text} ({Label(r)}): {Describe(r, verdicts)}"));
+            ? $"{label} meets every requirement for {job.Title}."
+            : $"Gaps for {label} against {job.Title}:\n" +
+              string.Join('\n', gaps.Select(r => $"- {r.Text} ({Importance(r)}): {Describe(r, verdicts)}"));
 
-        return new ToolResult(text, [Ref(found)]);
+        return new ToolResult(text, [new CandidateRef(found.Id, label)]);
     }
 
-    private async Task<(CandidateSummary? Found, string Problem)> ResolveAsync(string name, CancellationToken ct)
+    private async Task<(CandidateSummary? Found, string Label, string Problem)> ResolveAsync(string name, CancellationToken ct)
     {
         var all = await candidates.ListAsync(ct);
-        if (all.Count == 0) return (null, "No resumes have been added yet.");
-        if (name == "") return (null, "No candidate name was given.");
+        if (all.Count == 0) return (null, "", "No resumes have been added yet.");
+        if (name == "") return (null, "", "No candidate name was given.");
 
-        var exact = all.Where(c => c.Profile.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList();
-        var matches = exact.Count > 0
-            ? exact
-            : all.Where(c => c.Profile.Name.Contains(name, StringComparison.OrdinalIgnoreCase)).ToList();
+        var labels = Labels(all);
+        var wanted = DuplicateFinder.NormalizeName(name);
+        List<CandidateSummary> Matching(Func<string, bool> test) =>
+            all.Where(c => test(DuplicateFinder.NormalizeName(labels[c.Id]))).ToList();
+
+        var matches = Matching(label => label == wanted);
+        if (matches.Count == 0) matches = Matching(label => label.Contains(wanted));
 
         return matches.Count switch
         {
-            1 => (matches[0], ""),
-            0 => (null, $"There is no candidate called '{name}'. The candidates are: {string.Join(", ", all.Take(50).Select(c => c.Profile.Name))}."),
-            _ => (null, $"'{name}' matches several people: {string.Join(", ", matches.Select(c => $"{c.Profile.Name} ({c.Profile.Headline})"))}. Ask the user which one."),
+            1 => (matches[0], labels[matches[0].Id], ""),
+            0 => (null, "", $"There is no candidate called '{name}'. The candidates are: {string.Join(", ", all.Take(50).Select(c => labels[c.Id]))}."),
+            _ => (null, "", $"'{name}' matches several resumes: " +
+                string.Join("; ", matches.Select(c => $"{labels[c.Id]}: {c.Profile.Headline}, {c.FileName}, added {c.UploadedAt:d MMM yyyy}")) +
+                ". Use the exact name shown, including any number. If it isn't clear which is meant, ask the user."),
         };
     }
+
+    // Candidate id -> the name to use. Only people who share a name get a number, oldest first.
+    public static Dictionary<string, string> Labels(IEnumerable<CandidateSummary> all) => all
+        .GroupBy(c => DuplicateFinder.NormalizeName(c.Profile.Name))
+        .SelectMany(g => g.OrderBy(c => c.UploadedAt).Select((c, i) =>
+            (c.Id, Label: g.Count() == 1 ? c.Profile.Name : $"{c.Profile.Name} (resume {i + 1})")))
+        .ToDictionary(x => x.Id, x => x.Label);
 
     private static string Describe(Requirement requirement, List<Verdict> verdicts)
     {
@@ -219,9 +237,7 @@ public class AgentTools(
         return verdict is null || verdict.Note == "" ? status : $"{status} - {verdict.Note}";
     }
 
-    private static string Label(Requirement r) => r.Priority == Priority.Must ? "must-have" : "nice-to-have";
-
-    private static CandidateRef Ref(CandidateSummary c) => new(c.Id, c.Profile.Name);
+    private static string Importance(Requirement r) => r.Priority == Priority.Must ? "must-have" : "nice-to-have";
 
     private static JsonElement? Argument(JsonElement args, string key, JsonValueKind kind) =>
         args.ValueKind == JsonValueKind.Object && args.TryGetProperty(key, out var v) && v.ValueKind == kind ? v : null;

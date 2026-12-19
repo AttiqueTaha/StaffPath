@@ -17,9 +17,13 @@ export interface Candidate {
   fileName: string;
   uploadedAt: string;
   profile: CandidateProfile;
+  isScan: boolean;
+  duplicateOf: string | null;
 }
 
-export interface CandidateDetail extends Candidate {
+export type DuplicateChoice = "new" | "old" | "both";
+
+export interface CandidateDetail extends Omit<Candidate, "duplicateOf"> {
   resumeText: string;
 }
 

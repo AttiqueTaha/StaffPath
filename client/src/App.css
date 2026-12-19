@@ -83,6 +83,17 @@ h1 { font-size: clamp(24px, 2.3vw, 32px); line-height: 1.12; letter-spacing: -0.
 .notice { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 16px 0 0; padding: 10px 14px; border-radius: 7px; background: #fdf1d9; color: #553a00; font-size: 15px; }
 .notice.error { background: #fde8e6; color: #85190f; }
 
+.duplicate { margin-top: 16px; padding: 16px 18px; border-radius: 8px; background: var(--tint); }
+.duplicate h2 { margin: 0 0 6px; font-size: 18px; }
+.duplicate dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 14px; margin: 0; }
+.duplicate dt { color: var(--muted); }
+.duplicate dd { margin: 0; overflow-wrap: anywhere; }
+.duplicate-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 8px; }
+.duplicate-actions button { padding: 8px 14px; border-radius: 7px; border: 1px solid var(--line-strong); background: #fff; font-weight: 650; }
+.duplicate-actions button:hover:not(:disabled) { border-color: var(--ink); }
+.duplicate-actions span, .duplicate p { color: var(--muted); font-size: 15px; }
+.duplicate p { margin: 0; }
+
 .list-tools { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 16px; min-height: 36px; margin-top: 4px; }
 .legend { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 14px; color: var(--muted); }
 .legend .cell { width: 18px; height: 14px; }
@@ -141,6 +152,7 @@ h1 { font-size: clamp(24px, 2.3vw, 32px); line-height: 1.12; letter-spacing: -0.
 .candidate-panel h2 { font-size: 25px; line-height: 1.15; letter-spacing: -0.015em; margin: 0; padding-right: 40px; }
 .candidate-panel p { margin: 0; }
 .headline { font-weight: 600; margin-top: 4px !important; }
+.facts { overflow-wrap: anywhere; }
 .facts, .skills { color: var(--muted); font-size: 15px; }
 .skills { margin-top: 8px !important; }
 .score-line { display: flex; align-items: center; gap: 12px; margin-top: 16px; }

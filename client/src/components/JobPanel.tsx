@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { count } from "../format";
+import { count, fileNote } from "../format";
 import type { Candidate, Job, Requirement } from "../types";
 import { Icon } from "./Icon";
 
@@ -158,6 +158,7 @@ export function JobPanel(p: Props) {
                 <button type="button" className="resume" onClick={() => p.onSelectCandidate(c.id)}>
                   <strong>{c.profile.name}</strong>
                   <span>{c.profile.headline}</span>
+                  {fileNote(c, p.candidates) && <span>{fileNote(c, p.candidates)}</span>}
                 </button>
                 <button type="button" className="icon-button" disabled={working} onClick={() => p.onDeleteCandidate(c)} aria-label={`Delete ${c.profile.name}`} title="Delete resume">
                   <Icon name="trash" />

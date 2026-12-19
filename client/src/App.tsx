@@ -6,7 +6,7 @@ import { CandidatePanel } from "./components/CandidatePanel";
 import { JobPanel } from "./components/JobPanel";
 import { RankingPanel } from "./components/RankingPanel";
 import { count, errorText } from "./format";
-import type { Candidate, Job, Ranking, Requirement } from "./types";
+import type { Candidate, DuplicateChoice, Job, Ranking, Requirement } from "./types";
 
 const EMPTY_DRAFT = { title: "", description: "" };
 const PARALLEL_UPLOADS = 3;
@@ -121,6 +121,21 @@ export default function App() {
     });
   };
 
+  const resolveDuplicate = (added: Candidate, keep: DuplicateChoice) =>
+    run("Saving…", async () => {
+      await api.resolveDuplicate(added.id, keep);
+      const people = await api.listCandidates();
+      setCandidates(people);
+      setSelectedId((id) => (people.some((c) => c.id === id) ? id : null));
+      if (!jobId || !ranking) return;
+      showRanking(await api.savedRanking(jobId, topN));
+      if (keep !== "new" || ranking.results.length === 0) return;
+
+      // The kept resume replaced one that had been checked, so check it too.
+      setBusy("Checking the newer resume…");
+      showRanking(await api.rank(jobId, topN));
+    });
+
   // Adds resumes a few at a time. One bad file is reported without stopping the others.
   async function addResumes(tasks: (() => Promise<Candidate>)[]) {
     const problems: string[] = [];
@@ -204,7 +219,7 @@ export default function App() {
       <RankingPanel
         job={job}
         ranking={ranking}
-        candidateCount={candidates.length}
+        candidates={candidates}
         topN={topN}
         selectedId={selectedId}
         busy={busy}
@@ -213,6 +228,7 @@ export default function App() {
         onTopN={rank}
         onUpdate={() => rank(topN)}
         onSelect={select}
+        onResolveDuplicate={resolveDuplicate}
         onShortlist={setShortlisted}
         onOpenAssistant={() => setAssistantOpen(true)}
       />

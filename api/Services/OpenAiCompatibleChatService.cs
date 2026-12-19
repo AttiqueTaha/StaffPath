@@ -103,6 +103,13 @@ public class OpenAiCompatibleChatService : IChatService
                 extra_content = tc.ProviderExtra is { } extra ? (object)extra : null,
             }),
         },
+        _ when m.Images is { Count: > 0 } images => new
+        {
+            role = m.Role,
+            content = images
+                .Select(i => (object)new { type = "image_url", image_url = new { url = $"data:image/jpeg;base64,{Convert.ToBase64String(i)}" } })
+                .Prepend(new { type = "text", text = m.Content }),
+        },
         _ => new { role = m.Role, content = m.Content },
     };
 

@@ -1,4 +1,4 @@
-import type { Candidate, CandidateDetail, ChatResponse, Job, Ranking, Requirement, SampleSet } from "../types";
+import type { Candidate, CandidateDetail, ChatResponse, DuplicateChoice, Job, Ranking, Requirement, SampleSet } from "../types";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:5263";
 
@@ -37,6 +37,7 @@ export const api = {
   listCandidates: () => request<Candidate[]>("GET", "/candidates"),
   getCandidate: (id: string) => request<CandidateDetail>("GET", `/candidates/${id}`),
   deleteCandidate: (id: string) => request<void>("DELETE", `/candidates/${id}`),
+  resolveDuplicate: (id: string, keep: DuplicateChoice) => request<void>("POST", `/candidates/${id}/duplicate`, { keep }),
   uploadResume: (file: File) => {
     const form = new FormData();
     form.append("file", file);

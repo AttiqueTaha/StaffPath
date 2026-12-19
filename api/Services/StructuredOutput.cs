@@ -15,14 +15,15 @@ public class StructuredOutput(IChatService chat, ILogger<StructuredOutput> logge
     private const int MaxAttempts = 3;
 
     public async Task<T> GetAsync<T>(
-        string system, string user, ToolDefinition submit, Func<T, string?> findProblem, CancellationToken ct)
+        string system, string user, ToolDefinition submit, Func<T, string?> findProblem, CancellationToken ct,
+        IReadOnlyList<byte[]>? images = null)
     {
         for (var attempt = 1; ; attempt++)
         {
             try
             {
                 var reply = await chat.ChatAsync(
-                    [new() { Role = "system", Content = system }, new() { Role = "user", Content = user }],
+                    [new() { Role = "system", Content = system }, new() { Role = "user", Content = user, Images = images }],
                     [submit], ct, requireToolCall: true);
 
                 var call = reply.ToolCalls?.FirstOrDefault(c => c.Name == submit.Name)

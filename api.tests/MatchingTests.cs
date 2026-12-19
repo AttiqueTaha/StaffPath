@@ -100,6 +100,29 @@ public class MatchingTests
     }
 
     [Fact]
+    public void An_email_match_beats_a_name_match_and_names_ignore_case_and_spacing()
+    {
+        var sameEmail = DuplicateFinder.Person.From("1", "A. Okafor", "Amara@Example.com");
+        var sameName = DuplicateFinder.Person.From("2", "AMARA  OKAFOR", "other@example.com");
+        var other = DuplicateFinder.Person.From("3", "Mei Tanaka", "");
+        var added = DuplicateFinder.Person.From("4", "Amara Okafor", "amara@example.com");
+
+        Assert.Equal("1", DuplicateFinder.Find(added, [sameName, sameEmail]));
+        Assert.Equal("2", DuplicateFinder.Find(added, [other, sameName]));
+        Assert.Null(DuplicateFinder.Find(added, [other]));
+    }
+
+    [Fact]
+    public void Only_people_who_share_a_name_get_a_number()
+    {
+        CandidateSummary Person(string id, string name, int day) =>
+            new(id, "cv.pdf", new DateTime(2026, 1, day), new(name, "", "", 1, [], ""), false, null);
+
+        var labels = AgentTools.Labels([Person("b", "SAM LEE", 2), Person("a", "Sam Lee", 1), Person("c", "Mei Tanaka", 3)]);
+        Assert.Equal(("Sam Lee (resume 1)", "SAM LEE (resume 2)", "Mei Tanaka"), (labels["a"], labels["b"], labels["c"]));
+    }
+
+    [Fact]
     public void Job_tools_are_only_offered_when_a_job_is_open()
     {
         var job = new Job("j", "Engineer", "", DateTime.UtcNow, [Must]);

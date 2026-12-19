@@ -15,7 +15,8 @@ Built with ASP.NET Core 10, React 19, SQLite and the Gemini API. There is no AI 
 - **Evidence:** see the status, a short explanation and resume quotes for every requirement.
 - **Assistant:** search, compare people and prepare interview questions by typing or speaking. It can read answers aloud.
 - **Shortlist:** star candidates separately for each job.
-- **Resume library:** upload several PDFs at once and reuse them for any number of jobs.
+- **Resume library:** upload several PDFs at once, including scans, and reuse them for any number of jobs.
+- **Duplicates:** an identical resume is rejected. If a new one looks like an updated version, you choose which to keep.
 
 ## How it works
 
@@ -75,7 +76,7 @@ Run the tests with `dotnet test`. They use a fake AI provider, so they need no k
 
 ## Responsible use
 
-- **Privacy:** resume text is sent to the AI provider. Use real resumes only with permission, and check the provider's data terms, especially on free plans.
+- **Privacy:** resume text is sent to the AI provider, and so are page images when a resume is a scan. Those can include a photo. Use real resumes only with permission, and check the provider's data terms, especially on free plans.
 - **Bias:** names, email addresses and phone numbers are hidden from the AI during scoring. Schools, locations and other clues are not, so this reduces bias but doesn't remove it.
 - **Judgement:** the AI can misread a resume. Treat a ranking as a starting point, and have a person make the decision.
 

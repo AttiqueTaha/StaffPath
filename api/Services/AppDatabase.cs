@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using TalentMatch.Api.Models;
 
 namespace TalentMatch.Api.Services;
 
@@ -30,7 +31,9 @@ public class AppDatabase
                 UploadedAt TEXT NOT NULL,
                 TextHash TEXT NOT NULL UNIQUE,
                 ResumeText TEXT NOT NULL,
-                ProfileJson TEXT NOT NULL
+                ProfileJson TEXT NOT NULL,
+                IsScan INTEGER NOT NULL DEFAULT 0,
+                DuplicateOf TEXT REFERENCES Candidates(Id) ON DELETE SET NULL
             );
             CREATE TABLE IF NOT EXISTS Chunks (
                 Id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -60,6 +63,56 @@ public class AppDatabase
             );
             """;
         cmd.ExecuteNonQuery();
+
+        AddDuplicateColumns(conn);
+    }
+
+    // Upgrades databases made before scans and duplicates were tracked, and looks once for
+    // duplicates among the resumes already in them.
+    private static void AddDuplicateColumns(SqliteConnection conn)
+    {
+        using var check = Command(conn, "SELECT COUNT(*) FROM pragma_table_info('Candidates') WHERE name = 'DuplicateOf'");
+        if ((long)check.ExecuteScalar()! > 0) return;
+
+        using var tx = conn.BeginTransaction();
+        using var alter = Command(conn, """
+            ALTER TABLE Candidates ADD COLUMN IsScan INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE Candidates ADD COLUMN DuplicateOf TEXT REFERENCES Candidates(Id) ON DELETE SET NULL;
+            """);
+        alter.Transaction = tx;
+        alter.ExecuteNonQuery();
+
+        var newestFirst = new List<DuplicateFinder.Person>();
+        foreach (var person in ReadPeople(conn, tx).Reverse())
+        {
+            if (DuplicateFinder.Find(person, newestFirst) is { } match)
+            {
+                using var update = Command(conn, "UPDATE Candidates SET DuplicateOf = $match WHERE Id = $id", ("$match", match), ("$id", person.Id));
+                update.Transaction = tx;
+                update.ExecuteNonQuery();
+            }
+
+            newestFirst.Insert(0, person);
+        }
+
+        tx.Commit();
+    }
+
+    // Newest first.
+    public static IReadOnlyList<DuplicateFinder.Person> ReadPeople(SqliteConnection conn, SqliteTransaction tx)
+    {
+        using var cmd = Command(conn, "SELECT Id, ProfileJson, ResumeText FROM Candidates ORDER BY UploadedAt DESC");
+        cmd.Transaction = tx;
+        using var reader = cmd.ExecuteReader();
+
+        var people = new List<DuplicateFinder.Person>();
+        while (reader.Read())
+        {
+            var profile = JsonSerializer.Deserialize<CandidateProfile>(reader.GetString(1), Json)!;
+            people.Add(DuplicateFinder.Person.From(reader.GetString(0), profile.Name, reader.GetString(2)));
+        }
+
+        return people;
     }
 
     public async Task<SqliteConnection> OpenAsync(CancellationToken ct = default)

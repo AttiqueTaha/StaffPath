@@ -19,6 +19,8 @@ public static partial class ResumeRedactor
         return result;
     }
 
+    public static string? FirstEmail(string text) => EmailPattern().Match(text) is { Success: true } m ? m.Value : null;
+
     [GeneratedRegex(@"[\w.+-]+@[\w-]+(\.[\w-]+)+")]
     private static partial Regex EmailPattern();
 

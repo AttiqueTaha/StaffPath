@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using TalentMatch.Api.Models;
 using TalentMatch.Api.Services;
 
 namespace TalentMatch.Api.Controllers;
@@ -17,6 +18,10 @@ public class CandidatesController(CandidateIngestionService ingestion, Candidate
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(string id, CancellationToken ct) =>
         await store.DeleteAsync(id, ct) ? NoContent() : NotFound();
+
+    [HttpPost("{id}/duplicate")]
+    public async Task<IActionResult> ResolveDuplicate(string id, [FromBody] ResolveDuplicateRequest request, CancellationToken ct) =>
+        await store.ResolveDuplicateAsync(id, request.Keep, ct) ? NoContent() : NotFound();
 
     [HttpPost]
     [RequestSizeLimit(10_000_000)]

@@ -27,6 +27,9 @@ public class ChatMessage
     public string Content { get; init; } = "";
     public List<ToolCall>? ToolCalls { get; init; }
     public string? ToolCallId { get; init; }
+
+    // JPEG page images, for user turns only.
+    public IReadOnlyList<byte[]>? Images { get; init; }
 }
 
 // One request/response turn against a chat model that supports tool calling.

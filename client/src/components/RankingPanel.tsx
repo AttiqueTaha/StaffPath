@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { count, years } from "../format";
-import type { Job, Ranking } from "../types";
+import { count, fileNote, years } from "../format";
+import type { Candidate, DuplicateChoice, Job, Ranking } from "../types";
+import { DuplicateNotice } from "./DuplicateNotice";
 import { Icon } from "./Icon";
 import { MatchStrip } from "./MatchStrip";
 
@@ -9,7 +10,7 @@ const TOP_N_CHOICES = [3, 5, 10, 20];
 interface Props {
   job: Job | null;
   ranking: Ranking | null;
-  candidateCount: number;
+  candidates: Candidate[];
   topN: number;
   selectedId: string | null;
   busy: string | null;
@@ -18,6 +19,7 @@ interface Props {
   onTopN: (n: number) => void;
   onUpdate: () => void;
   onSelect: (id: string) => void;
+  onResolveDuplicate: (added: Candidate, keep: DuplicateChoice) => void;
   onShortlist: (id: string, on: boolean) => void;
   onOpenAssistant: () => void;
 }
@@ -31,7 +33,7 @@ export function RankingPanel(p: Props) {
   const shortlisted = checked.filter((r) => r.shortlisted);
   const filtering = shortlistOnly && shortlisted.length > 0;
   const shown = filtering ? shortlisted : results;
-  const unchecked = p.ranking ? p.candidateCount - p.ranking.checkedCandidates : 0;
+  const unchecked = p.ranking ? p.candidates.length - p.ranking.checkedCandidates : 0;
 
   return (
     <main className="ranking-panel">
@@ -40,7 +42,7 @@ export function RankingPanel(p: Props) {
           <h1>{p.job ? p.job.title : "Find the right people for a job"}</h1>
           {p.job && p.ranking && results.length > 0 && (
             <p className="subtitle">
-              {filtering ? `${count(shown.length, "shortlisted candidate")}` : `Top ${results.length} of ${count(p.candidateCount, "resume")}`}
+              {filtering ? `${count(shown.length, "shortlisted candidate")}` : `Top ${results.length} of ${count(p.candidates.length, "resume")}`}
               {unchecked > 0 && `, ${unchecked} not checked in detail`}
             </p>
           )}
@@ -52,7 +54,7 @@ export function RankingPanel(p: Props) {
               <option key={n}>{n}</option>
             ))}
           </select>
-          <button type="button" className="ask" disabled={p.candidateCount === 0} onClick={p.onOpenAssistant}>
+          <button type="button" className="ask" disabled={p.candidates.length === 0} onClick={p.onOpenAssistant}>
             <Icon name="chat" />
             Ask assistant
           </button>
@@ -72,6 +74,7 @@ export function RankingPanel(p: Props) {
           <span>Couldn't check {p.ranking.couldNotCheck.join(", ")}. They aren't ranked yet.</span>
         </div>
       )}
+      <DuplicateNotice candidates={p.candidates} busy={p.busy !== null} onResolve={p.onResolveDuplicate} />
       <div className="status" role="status">
         {p.busy && (
           <>
@@ -112,6 +115,7 @@ export function RankingPanel(p: Props) {
                   <span>
                     {r.candidate.profile.headline}, {years(r.candidate.profile.yearsExperience).toLowerCase()}
                   </span>
+                  {fileNote(r.candidate, p.candidates) && <span>{fileNote(r.candidate, p.candidates)}</span>}
                 </button>
                 <div className="score">
                   <strong>{r.score}</strong>
@@ -135,7 +139,7 @@ export function RankingPanel(p: Props) {
           </ol>
         </>
       ) : (
-        !p.busy && <Empty job={p.job} candidateCount={p.candidateCount} onUpdate={p.onUpdate} />
+        !p.busy && <Empty job={p.job} candidateCount={p.candidates.length} onUpdate={p.onUpdate} />
       )}
     </main>
   );
