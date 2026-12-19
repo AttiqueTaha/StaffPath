@@ -1,12 +1,12 @@
-# TalentMatch
+# StaffPath
 
 Create a job, add the resumes you receive, and get the top candidates with the evidence behind every score.
 
 ![Ranked candidates for a job, with one candidate's evidence open](docs/images/workspace.png)
 
-TalentMatch is a hiring app. It turns a job description into a checklist, ranks resumes against it with quoted evidence, and follows each person from shortlist to hire. An assistant answers questions such as "compare these two" or "what should I ask in the interview?"
+StaffPath follows people through a company, starting with hiring. It turns a job description into a checklist, ranks resumes against it with quoted evidence, and follows each person from shortlist to hire. An assistant answers questions such as "compare these two" or "what should I ask in the interview?"
 
-It is the first part of a complete HR system for small companies of any kind. The [roadmap](docs/ROADMAP.md) describes the rest: employees, time tracking, leave, payroll and finance. Each company runs its own copy with its own database.
+Hiring is the first part of a complete HR system for small companies of any kind. The [roadmap](docs/ROADMAP.md) describes the rest: employees, time tracking, leave, payroll and finance. Each company runs its own copy with its own database.
 
 Built with ASP.NET Core 10 in a Clean Architecture, React 19, SQLite and the Gemini API. There is no AI framework: retrieval, the agent loop and the tool calls are plain C#.
 

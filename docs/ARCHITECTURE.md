@@ -1,6 +1,6 @@
 # Architecture
 
-How TalentMatch works, for developers reading or changing the code. To install and run it, see the [README](../README.md).
+How StaffPath works, for developers reading or changing the code. To install and run it, see the [README](../README.md).
 
 ## Layers
 
@@ -20,6 +20,8 @@ Infrastructure ───────┘
 | [Api](../src/TalentMatch.Api) | HTTP endpoints, authorization and error messages. Connects the layers at startup. | All, but endpoints use only Application and Domain |
 
 Controllers call a use case when there is a rule to apply, and a repository interface directly for plain reads and deletes.
+
+The projects and the database file still use the app's first name, TalentMatch.
 
 Each type has its own file, in a folder per module: Accounts, Candidates, Company, Hiring and Jobs. Namespaces don't repeat the module, so moving a file doesn't change the code that uses it.
 
@@ -131,7 +133,7 @@ For a scan, quotes are checked against the AI's copy of the text, so a reading m
 
 **Check.** The AI receives one resume and the checklist, and returns a status, quotes and a note for each requirement. Names and contact details are removed first.
 
-[MatchScorer](../src/TalentMatch.Domain/MatchScorer.cs) then does the part that needs no AI:
+[MatchScorer](../src/TalentMatch.Domain/Jobs/MatchScorer.cs) then does the part that needs no AI:
 
 - It removes quotes that aren't in the resume. A claim left with no real quote drops one level: met becomes partial, and partial becomes missing.
 - It computes `score = 100 × earned / possible`. Must-haves weigh 3 and nice-to-haves weigh 1. Met earns the full weight, and partial earns half.

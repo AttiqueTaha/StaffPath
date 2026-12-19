@@ -27,7 +27,7 @@ public class AppDatabase
 
         var version = Convert.ToInt32(Command(conn, "PRAGMA user_version").ExecuteScalar());
         if (version > Version)
-            throw new InvalidOperationException($"{path} was made by a newer version of TalentMatch. Update the app to open it.");
+            throw new InvalidOperationException($"{path} was made by a newer version of StaffPath. Update the app to open it.");
         if (version == Version) return;
 
         if (Command(conn, "SELECT 1 FROM sqlite_master WHERE name = 'Candidates'").ExecuteScalar() is not null) Backup(conn, path);

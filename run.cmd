@@ -28,8 +28,8 @@ if not exist "client\node_modules" (
 )
 
 rem --strictPort: the API only accepts requests from port 5173, so fail rather than move.
-start "TalentMatch API" /D "%~dp0src\TalentMatch.Api" cmd /k dotnet run --launch-profile http
-start "TalentMatch Frontend" /D "%~dp0client" cmd /k npm run dev -- --strictPort
+start "StaffPath API" /D "%~dp0src\TalentMatch.Api" cmd /k dotnet run --launch-profile http
+start "StaffPath Frontend" /D "%~dp0client" cmd /k npm run dev -- --strictPort
 
 echo Waiting for both servers to start...
 curl -s -o nul --retry 60 --retry-delay 1 --retry-connrefused http://localhost:5263/ || goto :failed
@@ -40,6 +40,6 @@ echo The app is running at http://localhost:5173
 exit /b 0
 
 :failed
-echo A server did not start. Check the "TalentMatch API" and "TalentMatch Frontend" windows for errors.
+echo A server did not start. Check the "StaffPath API" and "StaffPath Frontend" windows for errors.
 pause
 exit /b 1

@@ -67,7 +67,7 @@ export function Shell(props: Props) {
     <aside className="sidebar">
       <div className="brand">
         <img src="/favicon.svg" alt="" width="30" height="30" />
-        <span>TalentMatch</span>
+        <span>StaffPath</span>
       </div>
       <nav aria-label="Main">
         {pages.map((p) => (

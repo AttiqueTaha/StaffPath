@@ -32,7 +32,7 @@ function Card({ title, intro, action, onSubmit, children }: {
       <main>
         <div className="brand">
           <img src="/favicon.svg" alt="" width="30" height="30" />
-          <span>TalentMatch</span>
+          <span>StaffPath</span>
         </div>
         <h1>{title}</h1>
         <p>{intro}</p>
