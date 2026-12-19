@@ -25,7 +25,7 @@ The client is in `client/`. [useHiring](../client/src/hooks/useHiring.ts) holds 
 
 ### Adding a module
 
-Employees, documents, attendance, leave and payroll can each be added the same way:
+The [roadmap](ROADMAP.md) lists the planned modules and what each must do. They are all added the same way:
 
 1. Put the entities and rules in Domain.
 2. Create a folder in Application with the use cases, and add a repository interface to `Abstractions`.

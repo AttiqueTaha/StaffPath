@@ -93,4 +93,5 @@ Before hosting it anywhere, use HTTPS, set `AllowedHosts` and `Client:Origin`, a
 
 ## More
 
-[Architecture](docs/ARCHITECTURE.md) explains the design, the API and how to change the AI model.
+- [Architecture](docs/ARCHITECTURE.md) explains the design and how to change the AI model.
+- [Roadmap](docs/ROADMAP.md) describes the next modules: job portal, employees, leave, payroll and finance.
