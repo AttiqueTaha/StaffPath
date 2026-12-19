@@ -210,7 +210,8 @@ th { text-align: left; font-size: 14px; font-weight: 600; color: var(--muted); }
 .people tbody tr:hover { background: #f7faf9; }
 .people tbody tr.selected { background: var(--tint); }
 .people .person strong { font-size: 16px; }
-.users .text-button { margin-left: -8px; }
+.row-actions { display: flex; flex-wrap: wrap; margin-left: -8px; }
+.row-actions .text-button { position: relative; z-index: 1; }
 .scroll { overflow-x: auto; }
 .numbers th, .numbers td { padding: 10px 14px 10px 0; border-bottom: 1px solid var(--line); }
 .numbers thead th:not(:first-child), .numbers td { text-align: right; font-variant-numeric: tabular-nums; }
@@ -233,6 +234,7 @@ th { text-align: left; font-size: 14px; font-weight: 600; color: var(--muted); }
 
 dialog { border: 0; border-radius: 12px; padding: 24px; width: min(460px, calc(100vw - 32px)); color: var(--ink); }
 dialog::backdrop { background: #0c3b4399; }
+dialog .notice { margin: 0; width: 100%; }
 dialog h2 { margin: 0; font-size: 21px; } dialog p { margin: 0; }
 .dialog-actions { display: flex; gap: 10px; justify-self: end; }
 
@@ -288,7 +290,6 @@ a.primary { text-decoration: none; display: inline-block; }
 .roles label { display: inline-flex !important; width: auto !important; gap: 8px !important; font-weight: 400 !important; font-size: 16px !important; }
 .roles legend { font-weight: 600; font-size: 15px; padding: 0; }
 .stacked small { display: block; }
-.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* ---- Candidate ---- */
 

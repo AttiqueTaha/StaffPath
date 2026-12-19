@@ -23,7 +23,7 @@ public static class Accounts
     public static IReadOnlyList<Role> CheckRoles(IEnumerable<Role>? roles) =>
         roles?.Distinct().Order().ToList() is { Count: > 0 } r ? r : throw new RejectedException("Choose at least one role.");
 
-    private static string CheckEmail(string email) =>
+    public static string CheckEmail(string email) =>
         MailAddress.TryCreate(email.Trim(), out var a) && a.Address == email.Trim() && a.Address.Length <= 200
             ? a.Address
             : throw new RejectedException("Enter a valid email address.");

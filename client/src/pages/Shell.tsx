@@ -54,6 +54,7 @@ function usePlace(allowed: Page[]): Place {
 
 interface Props {
   user: User;
+  onUserChanged: (user: User) => void;
   onChangePassword: () => void;
   onSignOut: () => void;
 }
@@ -91,7 +92,7 @@ export function Shell(props: Props) {
 
   // Employees never load recruiting data: the API would refuse it.
   return canRecruit(props.user.roles) ? (
-    <Recruiting user={props.user} place={place} sidebar={sidebar} />
+    <Recruiting user={props.user} onUserChanged={props.onUserChanged} place={place} sidebar={sidebar} />
   ) : (
     <div className="app">
       {sidebar()}
@@ -100,7 +101,7 @@ export function Shell(props: Props) {
   );
 }
 
-function Recruiting({ user, place, sidebar }: { user: User; place: Place; sidebar: (extra?: ReactNode) => ReactNode }) {
+function Recruiting({ user, onUserChanged, place, sidebar }: { user: User; onUserChanged: (user: User) => void; place: Place; sidebar: (extra?: ReactNode) => ReactNode }) {
   const hiring = useHiring();
   const [openId, setOpenId] = useState<string | null>(null);
   const [assistantOpen, setAssistantOpen] = useState(false);
@@ -192,7 +193,7 @@ function Recruiting({ user, place, sidebar }: { user: User; place: Place; sideba
         <CandidatesPage hiring={hiring} roles={user.roles} filters={filters} openId={open?.id ?? null} onSelect={select} onOpenAssistant={() => setAssistantOpen(true)} />
       )}
       {page === "my-work" && <MyWorkPage />}
-      {page === "users" && <UsersPage me={user} />}
+      {page === "users" && <UsersPage me={user} onMeChanged={onUserChanged} />}
 
       {open && (
         <CandidatePanel

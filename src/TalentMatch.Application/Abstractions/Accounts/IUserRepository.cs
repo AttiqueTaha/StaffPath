@@ -13,6 +13,9 @@ public interface IUserRepository
     // False if this would leave no active admin.
     Task<bool> TryUpdateAsync(User user, CancellationToken ct);
 
+    // False if anything in the app still refers to them, such as a note or an interview.
+    Task<bool> TryDeleteAsync(string id, CancellationToken ct);
+
     Task SaveRefreshTokenAsync(string tokenHash, string userId, DateTime expiresAt, CancellationToken ct);
 
     // Marks the token used and returns it as it was before, or null if unknown.

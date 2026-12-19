@@ -162,7 +162,8 @@ export const api = {
 
   listUsers: () => request<{ users: T.User[]; demoAvailable: boolean }>("GET", "/users"),
   createUser: (user: { name: string; email: string; roles: T.Role[]; password: string }) => request<T.User>("POST", "/users", user),
-  updateUser: (u: T.User) => request<void>("PUT", `/users/${u.id}`, { name: u.name, roles: u.roles, isActive: u.isActive }),
+  updateUser: (u: T.User) => request<void>("PUT", `/users/${u.id}`, { name: u.name, email: u.email, roles: u.roles, isActive: u.isActive }),
+  deleteUser: (id: string) => request<void>("DELETE", `/users/${id}`),
   resetPassword: (id: string, password: string) => request<void>("PUT", `/users/${id}/password`, { password }),
   createDemoUsers: () => request<{ password: string; users: T.User[] }>("POST", "/users/demo"),
 };

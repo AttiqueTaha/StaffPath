@@ -54,8 +54,8 @@ public sealed class AccountTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, await Status(both.GetAsync("/api/candidates")));
         Assert.Equal(HttpStatusCode.Forbidden, await Status(both.GetAsync("/api/users")));
 
-        Assert.Equal(HttpStatusCode.BadRequest, await Status(_admin.PutAsync($"/api/users/{id}", new { name = "B", roles = Array.Empty<Role>(), isActive = true })));
-        await (await _admin.PutAsync($"/api/users/{id}", new { name = "B", roles = new[] { Role.Employee }, isActive = true })).ShouldSucceedAsync();
+        Assert.Equal(HttpStatusCode.BadRequest, await Status(_admin.PutAsync($"/api/users/{id}", new { name = "B", email = "b@example.com", roles = Array.Empty<Role>(), isActive = true })));
+        await (await _admin.PutAsync($"/api/users/{id}", new { name = "B", email = "b@example.com", roles = new[] { Role.Employee }, isActive = true })).ShouldSucceedAsync();
         Assert.Equal(HttpStatusCode.Unauthorized, await Status(both.GetAsync("/api/candidates")));
     }
 
@@ -160,7 +160,7 @@ public sealed class AccountTests : IAsyncLifetime
     public async Task Deactivating_someone_ends_their_session_at_once()
     {
         var (hr, id) = await _app.AddUserAsync(_admin, Role.Hr);
-        await (await _admin.PutAsync($"/api/users/{id}", new { name = "Gone", roles = new[] { "hr" }, isActive = false })).ShouldSucceedAsync();
+        await (await _admin.PutAsync($"/api/users/{id}", new { name = "Gone", email = "Hr@example.com", roles = new[] { "hr" }, isActive = false })).ShouldSucceedAsync();
 
         Assert.Equal(HttpStatusCode.Unauthorized, await Status(hr.GetAsync("/api/candidates")));
         Assert.Equal(HttpStatusCode.Unauthorized, await Status(hr.PostAsync("/api/auth/refresh", null)));
@@ -168,11 +168,50 @@ public sealed class AccountTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_name_and_email_can_be_corrected()
+    {
+        var (hr, id) = await _app.AddUserAsync(_admin, Role.Hr);
+        Task<HttpResponseMessage> Edit(string email) => _admin.PutAsync($"/api/users/{id}", new { name = "Hana Right", email, roles = new[] { "hr" }, isActive = true });
+
+        Assert.Equal(HttpStatusCode.BadRequest, await Status(Edit("ADMIN@example.com")));
+        Assert.Equal(HttpStatusCode.BadRequest, await Status(Edit("not an email")));
+        await (await Edit("hana@example.com")).ShouldSucceedAsync();
+
+        // They stay signed in, and use the new email next time.
+        Assert.Equal(HttpStatusCode.OK, await Status(hr.GetAsync("/api/candidates")));
+        Assert.Equal(HttpStatusCode.Unauthorized, await Status(Login(_app.Anonymous(), "Hr@example.com", Password)));
+        Assert.Equal("Hana Right", (await (await Login(_app.Anonymous(), "hana@example.com", Password)).ReadAsync<Session>()).User.Name);
+    }
+
+    [Fact]
+    public async Task Only_accounts_without_a_history_can_be_deleted()
+    {
+        await _admin.CreateJobWithAsync(Amara);
+        var candidateId = (await _admin.PeopleAsync()).Single().Id;
+        var (unused, unusedId) = await _app.AddUserAsync(_admin, Role.Employee);
+        var (busy, busyId) = await _app.AddUserAsync(_admin, Role.Hr);
+        await (await busy.PostAsync($"/api/candidates/{candidateId}/notes", new { text = "Great call" })).ShouldSucceedAsync();
+
+        Assert.Equal(HttpStatusCode.Forbidden, await Status(busy.DeleteAsync($"/api/users/{unusedId}")));
+        await (await _admin.DeleteAsync($"/api/users/{unusedId}")).ShouldSucceedAsync();
+        Assert.Equal(HttpStatusCode.Unauthorized, await Status(unused.GetAsync("/api/my/interviews")));
+        Assert.Equal(HttpStatusCode.NotFound, await Status(_admin.DeleteAsync($"/api/users/{unusedId}")));
+
+        Assert.Equal(HttpStatusCode.BadRequest, await Status(_admin.DeleteAsync($"/api/users/{busyId}")));
+        Assert.Equal(HttpStatusCode.OK, await Status(busy.GetAsync("/api/candidates")));
+        var record = await _admin.GetAsync<HiringRecord>($"/api/candidates/{candidateId}/record");
+        Assert.Equal("Test Hr", record.Timeline.Single(t => t.IsNote).AuthorName);
+
+        var me = (await (await Login(_app.Anonymous(), "admin@example.com", Password)).ReadAsync<Session>()).User;
+        Assert.Equal(HttpStatusCode.BadRequest, await Status(_admin.DeleteAsync($"/api/users/{me.Id}")));
+    }
+
+    [Fact]
     public async Task The_last_admin_cannot_be_removed()
     {
         var me = (await (await Login(_app.Anonymous(), "admin@example.com", Password)).ReadAsync<Session>()).User;
-        Assert.Equal(HttpStatusCode.BadRequest, await Status(_admin.PutAsync($"/api/users/{me.Id}", new { name = me.Name, roles = new[] { "hr" }, isActive = true })));
-        Assert.Equal(HttpStatusCode.BadRequest, await Status(_admin.PutAsync($"/api/users/{me.Id}", new { name = me.Name, roles = new[] { "admin" }, isActive = false })));
+        Assert.Equal(HttpStatusCode.BadRequest, await Status(_admin.PutAsync($"/api/users/{me.Id}", new { name = me.Name, email = me.Email, roles = new[] { "hr" }, isActive = true })));
+        Assert.Equal(HttpStatusCode.BadRequest, await Status(_admin.PutAsync($"/api/users/{me.Id}", new { name = me.Name, email = me.Email, roles = new[] { "admin" }, isActive = false })));
     }
 
     [Fact]

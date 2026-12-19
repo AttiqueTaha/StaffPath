@@ -24,7 +24,11 @@ public class UsersController(UserService service, IUserRepository users, IWebHos
 
     [HttpPut("{id}")]
     public async Task<IActionResult> Update(string id, [FromBody] UpdateUserRequest r, CancellationToken ct) =>
-        await service.UpdateAsync(id, r.Name, r.Roles, r.IsActive, ct) ? NoContent() : NotFound();
+        await service.UpdateAsync(id, r.Name, r.Email, r.Roles, r.IsActive, ct) ? NoContent() : NotFound();
+
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> Delete(string id, CancellationToken ct) =>
+        await service.DeleteAsync(id, ct) ? NoContent() : NotFound();
 
     [HttpPut("{id}/password")]
     public async Task<IActionResult> ResetPassword(string id, [FromBody] ResetPasswordRequest r, CancellationToken ct) =>

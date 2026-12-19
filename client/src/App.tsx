@@ -59,6 +59,7 @@ export default function App() {
     <Shell
       key={user.id}
       user={user}
+      onUserChanged={setUser}
       onChangePassword={() => setChangingPassword(true)}
       onSignOut={() => void auth.logout().finally(() => setUser(null))}
     />

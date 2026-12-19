@@ -102,7 +102,7 @@ Employees reach only `/api/my/...`, where everything is looked up by their own u
 - Sign-in attempts are limited to 10 a minute per address.
 - The signing key is created on first run in `data/jwt.key`. Set `Jwt:Key` instead when running more than one server.
 
-Accounts are deactivated rather than deleted, so past records keep their names.
+People who leave are deactivated, so past records keep their names. An account can be deleted only while nothing refers to it. The foreign keys to `Users` enforce that, so new tables are covered automatically as long as they have one.
 
 ## Adding a resume
 

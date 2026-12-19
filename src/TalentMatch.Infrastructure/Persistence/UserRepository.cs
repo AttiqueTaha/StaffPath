@@ -5,6 +5,7 @@ namespace TalentMatch.Infrastructure.Persistence;
 
 public class UserRepository(AppDatabase db) : IUserRepository
 {
+    private const int SqliteConstraint = 19;
     private const string Columns = "Id, Name, Email, IsActive, MustChangePassword, PasswordHash, SessionVersion, CreatedAt";
     private const string Select = $"SELECT {Columns}, (SELECT group_concat(Role) FROM UserRoles WHERE UserId = Users.Id) FROM Users";
 
@@ -27,9 +28,23 @@ public class UserRepository(AppDatabase db) : IUserRepository
         """, ct, ("$onlyIfFirst", onlyIfFirst));
 
     public Task<bool> TryUpdateAsync(User user, CancellationToken ct) => SaveAsync(user, """
-        UPDATE Users SET Name = $name, IsActive = $active, MustChangePassword = $mustChange, PasswordHash = $hash, SessionVersion = $version
+        UPDATE Users SET Name = $name, Email = $email, IsActive = $active, MustChangePassword = $mustChange, PasswordHash = $hash, SessionVersion = $version
         WHERE Id = $id
         """, ct);
+
+    // Every table that records who did something refers to Users, so the database itself refuses to
+    // delete someone with a history. Tables added later are covered without a change here.
+    public async Task<bool> TryDeleteAsync(string id, CancellationToken ct)
+    {
+        try
+        {
+            return await db.ExecuteAsync("DELETE FROM Users WHERE Id = $id", ct, ("$id", id)) > 0;
+        }
+        catch (SqliteException ex) when (ex.SqliteErrorCode == SqliteConstraint)
+        {
+            return false;
+        }
+    }
 
     // Undone if nothing was saved, or if it would leave no active admin.
     private async Task<bool> SaveAsync(User user, string sql, CancellationToken ct, params (string, object?)[] extra)
