@@ -62,7 +62,7 @@ public class JobsController(
 
     [HttpPut("{id}/ranked-groups")]
     public async Task<IActionResult> SetRankedGroups(string id, [FromBody] RankedGroupsRequest request, CancellationToken ct) =>
-        await service.SetRankedGroupsAsync(id, request.Groups, ct) ? NoContent() : NotFound();
+        await service.SetRankedGroupsAsync(id, request.Groups, request.LibraryCategoryIds, ct) ? NoContent() : NotFound();
 
     [HttpPut("{id}/requirements")]
     public async Task<IActionResult> UpdateRequirements(string id, [FromBody] UpdateRequirementsRequest request, CancellationToken ct) =>

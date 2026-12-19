@@ -67,12 +67,13 @@ public class JobService(
         return true;
     }
 
-    public async Task<bool> SetRankedGroupsAsync(string id, List<CandidateGroup> groups, CancellationToken ct)
+    public async Task<bool> SetRankedGroupsAsync(
+        string id, List<CandidateGroup> groups, List<string>? libraryCategoryIds, CancellationToken ct)
     {
         if (groups.Count == 0) throw new RejectedException("Choose at least one group to rank.");
         if (await jobs.GetAsync(id, ct) is null) return false;
 
-        await jobs.SetRankedGroupsAsync(id, groups.Distinct().Order().ToList(), ct);
+        await jobs.SetRankedGroupsAsync(id, groups.Distinct().Order().ToList(), libraryCategoryIds, ct);
         return true;
     }
 

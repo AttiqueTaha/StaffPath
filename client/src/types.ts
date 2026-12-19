@@ -86,6 +86,8 @@ export interface Job extends JobFields {
   requirements: Requirement[];
   status: JobStatus;
   rankedGroups: CandidateGroup[];
+  // The categories of the library that are ranked: the chosen ones, or else the job's own.
+  rankedCategoryIds: string[];
 }
 
 // Never part of a Job, and only the hiring team may ask for it.

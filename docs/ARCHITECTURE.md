@@ -125,7 +125,7 @@ For a scan, quotes are checked against the AI's copy of the text, so a reading m
 
 ## Ranking
 
-[RankingService](../src/TalentMatch.Application/Jobs/RankingService.cs) works in two stages, because checking every resume in detail would be slow and expensive. Each job chooses who takes part: applicants, referrals, the library (active people in the job's category who aren't in its process), or any combination. Rejected and inactive people never do.
+[RankingService](../src/TalentMatch.Application/Jobs/RankingService.cs) works in two stages, because checking every resume in detail would be slow and expensive. Each job chooses who takes part: applicants, referrals, the library (active people in the chosen categories who aren't in its process), or any combination. Rejected and inactive people never do.
 
 **Retrieve.** Each requirement is embedded and compared with every chunk of those resumes. A resume's rough fit is the average of its best match for each requirement. To return the top N, the app checks the best 2N resumes, or N + 5 if that is more. The margin matters because rough fit and real fit disagree near the cut-off.
 

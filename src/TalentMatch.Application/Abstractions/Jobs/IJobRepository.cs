@@ -12,7 +12,11 @@ public interface IJobRepository
     // Everything on the job's form. Requirements, status and ranked groups have their own methods.
     Task UpdateDetailsAsync(Job job, CancellationToken ct);
     Task SetStatusAsync(string id, JobStatus status, CancellationToken ct);
-    Task SetRankedGroupsAsync(string id, IReadOnlyList<CandidateGroup> groups, CancellationToken ct);
+
+    // Null leaves the library categories as they are. Ones that no longer exist are skipped.
+    Task SetRankedGroupsAsync(
+        string id, IReadOnlyList<CandidateGroup> groups, IReadOnlyCollection<string>? libraryCategoryIds, CancellationToken ct);
+
     Task UpdateRequirementsAsync(string id, List<Requirement> requirements, CancellationToken ct);
 
     // Saves a new checklist and drops the checks made against the old one.

@@ -1,4 +1,4 @@
-import { GROUP_LABEL, nameOf } from "../format";
+import { count, GROUP_LABEL } from "../format";
 import type { Hiring } from "../hooks/useHiring";
 import type { CandidateGroup, Job } from "../types";
 import { Icon } from "./Icon";
@@ -8,11 +8,15 @@ const GROUPS = Object.keys(GROUP_LABEL) as CandidateGroup[];
 // Beside an open job: who is ranked, and what they are checked against.
 export function JobChecklist({ hiring, job }: { hiring: Hiring; job: Job }) {
   const working = hiring.busy !== null;
-  const category = nameOf(hiring.lists.categories, job.categoryId);
+  const inJob = new Set(hiring.ranking?.results.filter((r) => r.application).map((r) => r.candidate.id));
+  const available = hiring.candidates.filter((c) => c.isActive && !inJob.has(c.id));
+  const inCategory = (id: string) => available.filter((c) => c.categoryId === id).length;
+  const chosen = job.rankedCategoryIds;
+  const choices = hiring.lists.categories.filter((c) => chosen.includes(c.id) || inCategory(c.id) > 0);
   const groupHint: Record<CandidateGroup, string> = {
     applicants: "Resumes uploaded to this job, or added to it",
     referrals: "People referred by employees",
-    library: `${category ?? "All categories"}, active, haven't applied`,
+    library: `Active people who haven't applied: ${count(chosen.reduce((n, id) => n + inCategory(id), 0), "person", "people")} in the chosen categories`,
   };
 
   return (
@@ -39,6 +43,26 @@ export function JobChecklist({ hiring, job }: { hiring: Hiring; job: Job }) {
             </label>
           );
         })}
+        {job.rankedGroups.includes("library") && (
+          <div className="library-categories" role="group" aria-label="Library categories">
+            {chosen.length === 0 && <p className="hint">Choose at least one category.</p>}
+            {choices.map((c) => {
+              const on = chosen.includes(c.id);
+              return (
+                <label key={c.id}>
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    disabled={on && chosen.length === 1}
+                    onChange={() => void hiring.setRankedGroups(job.rankedGroups, on ? chosen.filter((x) => x !== c.id) : [...chosen, c.id])}
+                  />
+                  <span>{c.name}</span>
+                  <span className="count">{inCategory(c.id)}</span>
+                </label>
+              );
+            })}
+          </div>
+        )}
       </fieldset>
       <section>
         <h2>Requirements</h2>

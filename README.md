@@ -13,7 +13,7 @@ Built with ASP.NET Core 10 in a Clean Architecture, React 19, SQLite and the Gem
 ## Features
 
 - **Job portal:** a list of jobs with search and filters. Create, edit, put on hold and close them. Each job has its own applicants, ranking and stages.
-- **Who is ranked:** each job ranks its applicants, its referrals, matching people from your library, or any combination. Everyone's source is shown.
+- **Who is ranked:** each job ranks its applicants, its referrals, people from chosen categories of your library, or any combination. It shows how many AI checks a ranking can use before you start it. Everyone's source is shown.
 - **Confidential budget:** an optional maximum per job that only the hiring team can see. It is never sent to employees or the AI.
 - **Company lists:** your own categories, departments and job types. Add, rename, merge or delete them at any time. Nothing is fixed in the code.
 - **Ranking with evidence:** requirements are read from the job description, and every one marked as met is backed by a quote from the resume.

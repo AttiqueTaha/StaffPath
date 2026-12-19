@@ -12,6 +12,8 @@ public class JobRepository(AppDatabase db) : IJobRepository
         JobTypeId, Hours, Openings, ClosingDate, HiringManagerId, Status, RankedGroups
         """;
 
+    private const string Select = $"SELECT {Columns}, (SELECT group_concat(CategoryId) FROM JobLibraryCategories WHERE JobId = Jobs.Id) FROM Jobs";
+
     // Anything that no longer exists is stored as none.
     private const string CategoryValue = "(SELECT Id FROM Categories WHERE Id = $category)";
     private const string DepartmentValue = "(SELECT Id FROM Departments WHERE Id = $department)";
@@ -34,10 +36,10 @@ public class JobRepository(AppDatabase db) : IJobRepository
         """, ct, Details(job));
 
     public Task<List<Job>> ListAsync(CancellationToken ct) =>
-        db.QueryAsync($"SELECT {Columns} FROM Jobs ORDER BY CreatedAt DESC", ReadJob, ct);
+        db.QueryAsync($"{Select} ORDER BY CreatedAt DESC", ReadJob, ct);
 
     public async Task<Job?> GetAsync(string id, CancellationToken ct) =>
-        (await db.QueryAsync($"SELECT {Columns} FROM Jobs WHERE Id = $id", ReadJob, ct, ("$id", id))).FirstOrDefault();
+        (await db.QueryAsync($"{Select} WHERE Id = $id", ReadJob, ct, ("$id", id))).FirstOrDefault();
 
     public async Task<bool> DeleteAsync(string id, CancellationToken ct) =>
         await db.ExecuteAsync("DELETE FROM Jobs WHERE Id = $id", ct, ("$id", id)) > 0;
@@ -45,8 +47,19 @@ public class JobRepository(AppDatabase db) : IJobRepository
     public Task SetStatusAsync(string id, JobStatus status, CancellationToken ct) =>
         db.ExecuteAsync("UPDATE Jobs SET Status = $status WHERE Id = $id", ct, ("$id", id), ("$status", status.ToString()));
 
-    public Task SetRankedGroupsAsync(string id, IReadOnlyList<CandidateGroup> groups, CancellationToken ct) =>
-        db.ExecuteAsync("UPDATE Jobs SET RankedGroups = $groups WHERE Id = $id", ct, ("$id", id), ("$groups", string.Join(',', groups)));
+    public Task SetRankedGroupsAsync(
+        string id, IReadOnlyList<CandidateGroup> groups, IReadOnlyCollection<string>? libraryCategoryIds, CancellationToken ct) =>
+        InTransactionAsync(async (_, _, run) =>
+        {
+            await run("UPDATE Jobs SET RankedGroups = $groups WHERE Id = $id", [("$id", id), ("$groups", string.Join(',', groups))]);
+            if (libraryCategoryIds is null) return;
+
+            await run("DELETE FROM JobLibraryCategories WHERE JobId = $id", [("$id", id)]);
+            await run("""
+                INSERT INTO JobLibraryCategories (JobId, CategoryId) SELECT j.Id, c.Id FROM Jobs j, Categories c
+                WHERE j.Id = $id AND c.Id IN (SELECT value FROM json_each($categories))
+                """, [("$id", id), ("$categories", AppDatabase.IdList(libraryCategoryIds))]);
+        }, ct);
 
     public Task UpdateRequirementsAsync(string id, List<Requirement> requirements, CancellationToken ct) =>
         db.ExecuteAsync("UPDATE Jobs SET RequirementsJson = $reqs WHERE Id = $id", ct, ("$id", id), ("$reqs", Json(requirements)));
@@ -181,6 +194,7 @@ public class JobRepository(AppDatabase db) : IJobRepository
         HiringManagerId = Text(r, 14),
         Status = Enum.Parse<JobStatus>(r.GetString(15)),
         RankedGroups = r.GetString(16).Split(',').Select(Enum.Parse<CandidateGroup>).ToList(),
+        LibraryCategoryIds = Text(r, 17)?.Split(',') ?? [],
     };
 
     private static string Json<T>(T value) => JsonSerializer.Serialize(value, AppJson.Options);

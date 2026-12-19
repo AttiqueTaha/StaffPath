@@ -176,7 +176,7 @@ public sealed class HiringTests : IAsyncLifetime
             await conn.OpenAsync();
             var cmd = conn.CreateCommand();
             cmd.CommandText = $"""
-                DROP TABLE Interviews; DROP TABLE Timeline; DROP TABLE Applications; DROP TABLE JobBudgets; DROP TABLE JobEvents;
+                DROP TABLE Interviews; DROP TABLE Timeline; DROP TABLE Applications; DROP TABLE JobBudgets; DROP TABLE JobEvents; DROP TABLE JobLibraryCategories;
                 DROP TABLE Jobs; DROP TABLE Evaluations;
                 CREATE TABLE Jobs (Id TEXT PRIMARY KEY, Title TEXT NOT NULL, Description TEXT NOT NULL, CreatedAt TEXT NOT NULL, RequirementsJson TEXT NOT NULL);
                 CREATE TABLE Evaluations (JobId TEXT NOT NULL REFERENCES Jobs(Id) ON DELETE CASCADE,

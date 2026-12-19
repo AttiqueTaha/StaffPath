@@ -89,6 +89,41 @@ public sealed class ApplicantTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_library_is_limited_to_the_chosen_categories()
+    {
+        var nurse = await _client.AddToListAsync(ListKind.Categories, "Nurse");
+        var chef = await _client.AddToListAsync(ListKind.Categories, "Chef");
+        foreach (var (sample, category) in new[] { (Amara, "Nurse"), (Diego, "Chef"), (Oliver, "None") })
+        {
+            _app.Ai.Category = category;
+            await (await _client.AddSampleAsync(sample)).ShouldSucceedAsync();
+        }
+        Task<HttpResponseMessage> Choose(Job job, params string[] libraryCategoryIds) =>
+            _client.PutAsync($"/api/jobs/{job.Id}/ranked-groups", new { groups = new[] { CandidateGroup.Library }, libraryCategoryIds });
+
+        // A job without a category ranks nobody from the library until one is chosen, and asks the AI nothing.
+        var any = await _client.CreateJobWithAsync();
+        await (await RankOnly(any, CandidateGroup.Library)).ShouldSucceedAsync();
+        var calls = _app.Ai.Calls;
+        Assert.Empty(await Ranked(any));
+        Assert.Equal(calls, _app.Ai.Calls);
+
+        var job = await _client.CreateJobAsync(new JobDetails("Nurse", Description, nurse.Id));
+        await (await RankOnly(job, CandidateGroup.Library)).ShouldSucceedAsync();
+        Assert.Equal(["Amara Okafor"], await Ranked(job));
+        await (await Choose(job, nurse.Id, chef.Id)).ShouldSucceedAsync();
+        Assert.Equal(["Amara Okafor", "Diego Santamaria"], await Ranked(job));
+        await (await Choose(job, chef.Id)).ShouldSucceedAsync();
+        await (await RankOnly(job, CandidateGroup.Applicants, CandidateGroup.Library)).ShouldSucceedAsync(); // Keeps the choice.
+        Assert.Equal(["Diego Santamaria"], await Ranked(job));
+
+        // Merging moves the choice along, also when the job already had both.
+        await (await Choose(job, nurse.Id, chef.Id)).ShouldSucceedAsync();
+        await (await _client.PostAsync($"/api/lists/categories/{chef.Id}/merge", new { intoId = nurse.Id })).ShouldSucceedAsync();
+        Assert.Equal(["Amara Okafor", "Diego Santamaria"], await Ranked(job));
+    }
+
+    [Fact]
     public async Task Moving_someone_from_the_library_makes_them_an_applicant()
     {
         var job = await _client.CreateJobWithAsync();
@@ -219,5 +254,29 @@ public sealed class ApplicantTests : IAsyncLifetime
         Assert.Equal((Stage.New, ApplicationSource.Applied), found[people[Amara]]);
         Assert.Equal((Stage.Interview, ApplicationSource.Referred), found[people[Diego]]);
         Assert.Equal(3, (await client.PeopleAsync()).Count);
+    }
+
+    // The upgrade to version 1 fills in who referred people. Running it again would undo later changes.
+    [Fact]
+    public async Task Upgrading_from_version_1_leaves_existing_records_alone()
+    {
+        await (await _client.UploadAsync("/api/candidates", Updated)).ShouldSucceedAsync();
+        var job = await _client.CreateJobWithAsync();
+        await (await _client.ReferAsync(job, Updated)).ShouldSucceedAsync();
+        var before = (await _client.SavedRankingAsync(job)).Results.Single().Application;
+        await using (var conn = new SqliteConnection($"Data Source={_app.Database}"))
+        {
+            await conn.OpenAsync();
+            var cmd = conn.CreateCommand();
+            cmd.CommandText = "DROP TABLE JobLibraryCategories; PRAGMA user_version = 1;";
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        await using var upgraded = _app.Create();
+        var client = upgraded.CreateClient();
+        await SignInAsync(client, await client.PostAsync("/api/auth/login", new { email = "admin@example.com", password = Password }));
+
+        Assert.Equal(ApplicationSource.Referred, before!.Source);
+        Assert.Equal(before, (await client.SavedRankingAsync(job)).Results.Single().Application);
     }
 }

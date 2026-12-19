@@ -154,7 +154,7 @@ export function useHiring() {
       if (jobId) void run("Checking resumes…", () => rankNow(jobId, n));
     },
 
-    setRankedGroups: (groups: CandidateGroup[]) => change(() => api.setRankedGroups(jobId!, groups)),
+    setRankedGroups: (groups: CandidateGroup[], libraryCategoryIds?: string[]) => change(() => api.setRankedGroups(jobId!, groups, libraryCategoryIds)),
 
     deleteJob: async (target: Job) =>
       window.confirm(`Delete "${target.title}" with its ranking, stages and interviews? To keep them, close the job instead.`) &&

@@ -39,6 +39,10 @@ public class ListRepository(AppDatabase db) : IListRepository
 
         cmd.CommandText = string.Concat(usedBy.Select(user => $"UPDATE {user} SET {column} = $into WHERE {column} = $id;"))
             + $"DELETE FROM {table} WHERE Id = $id;";
+
+        // A job may already have both, so this one can't be a plain update.
+        if (kind == ListKind.Categories)
+            cmd.CommandText = "INSERT OR IGNORE INTO JobLibraryCategories SELECT JobId, $into FROM JobLibraryCategories WHERE CategoryId = $id;" + cmd.CommandText;
         await cmd.ExecuteNonQueryAsync(ct);
         await tx.CommitAsync(ct);
         return true;

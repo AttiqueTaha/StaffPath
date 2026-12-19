@@ -57,6 +57,9 @@ export function JobPage({ hiring, item, roles, openId, onSelect, onMove, onOpenA
   const categories = hiring.lists.categories.filter((c) => c.id === filters.category || all.some((r) => r.candidate.categoryId === c.id));
   const chosen = shown.filter((r) => selected.includes(r.candidate.id));
   const unchecked = ranking ? ranking.totalCandidates - ranking.checkedCandidates : 0;
+  // The most new AI checks one ranking can make. Mirrors RankingService: a few more than shown, and
+  // people who were checked before cost nothing.
+  const newChecks = Math.min(unchecked, Math.max(topN * 2, topN + 5));
   const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
   const emptyText =
@@ -141,9 +144,12 @@ export function JobPage({ hiring, item, roles, openId, onSelect, onMove, onOpenA
         <div className="empty">
           <p>{people.length > 0 ? "Nobody here matches these filters." : emptyText}</p>
           {people.length === 0 && tab === "ranking" && unchecked > 0 && (
-            <button type="button" className="primary" onClick={() => hiring.rank(topN)}>
-              Find top candidates
-            </button>
+            <>
+              <button type="button" className="primary" onClick={() => hiring.rank(topN)}>
+                Find top candidates
+              </button>
+              <small>Uses up to {count(newChecks, "AI check")}</small>
+            </>
           )}
         </div>
       )}
@@ -170,7 +176,7 @@ export function JobPage({ hiring, item, roles, openId, onSelect, onMove, onOpenA
                 </select>
                 {unchecked > 0 && !busy && (
                   <button type="button" className="text-button" onClick={() => hiring.rank(topN)}>
-                    Update ranking
+                    Update ranking (up to {count(newChecks, "AI check")})
                   </button>
                 )}
               </span>

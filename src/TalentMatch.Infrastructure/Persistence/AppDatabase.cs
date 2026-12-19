@@ -9,7 +9,7 @@ namespace TalentMatch.Infrastructure.Persistence;
 public class AppDatabase
 {
     // Goes up with every change to the schema. Stored in the file, so a database is upgraded once.
-    private const int Version = 1;
+    private const int Version = 2;
 
     private readonly string _connectionString;
 
@@ -34,7 +34,7 @@ public class AppDatabase
 
         using var tx = conn.BeginTransaction();
         Run(conn, tx, Schema);
-        Upgrade(conn, tx);
+        if (version < 1) UpgradeToVersion1(conn, tx);
         Run(conn, tx, $"PRAGMA user_version = {Version}");
         tx.Commit();
     }
@@ -125,6 +125,12 @@ public class AppDatabase
             Status TEXT NOT NULL DEFAULT 'Open',
             RankedGroups TEXT NOT NULL DEFAULT 'Applicants,Referrals'
         );
+        -- The part of the library a job ranks, if it isn't just the job's own category.
+        CREATE TABLE IF NOT EXISTS JobLibraryCategories (
+            JobId TEXT NOT NULL REFERENCES Jobs(Id) ON DELETE CASCADE,
+            CategoryId TEXT NOT NULL REFERENCES Categories(Id) ON DELETE CASCADE,
+            PRIMARY KEY (JobId, CategoryId)
+        );
         -- Confidential, so it is kept out of the Jobs table and every query on it. Amount is text,
         -- because SQLite has no exact decimal type.
         CREATE TABLE IF NOT EXISTS JobBudgets (
@@ -180,8 +186,11 @@ public class AppDatabase
         CREATE INDEX IF NOT EXISTS IX_Interviews_Candidate ON Interviews(CandidateId);
         """;
 
-    // Brings a database made by an older version up to the schema above. Does nothing to a new one.
-    private static void Upgrade(SqliteConnection conn, SqliteTransaction tx)
+    // New tables need nothing but the schema above. Anything that changes existing tables or data goes in
+    // a method for its version, so it never runs twice on the same database.
+
+    // From before databases had a version. Does nothing to a new one.
+    private static void UpgradeToVersion1(SqliteConnection conn, SqliteTransaction tx)
     {
         AddColumn("Candidates", "IsScan", "INTEGER NOT NULL DEFAULT 0");
         AddColumn("Candidates", "CategoryId", "TEXT REFERENCES Categories(Id) ON DELETE SET NULL");

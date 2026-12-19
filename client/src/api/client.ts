@@ -136,7 +136,8 @@ export const api = {
   setJobStatus: (id: string, status: T.JobStatus) => request<void>("PUT", `/jobs/${id}/status`, { status }),
   getBudget: async (id: string) => (await request<T.JobBudget | undefined>("GET", `/jobs/${id}/budget`)) ?? null,
   getJobHistory: (id: string) => request<T.JobEvent[]>("GET", `/jobs/${id}/history`),
-  setRankedGroups: (id: string, groups: T.CandidateGroup[]) => request<void>("PUT", `/jobs/${id}/ranked-groups`, { groups }),
+  setRankedGroups: (id: string, groups: T.CandidateGroup[], libraryCategoryIds?: string[]) =>
+    request<void>("PUT", `/jobs/${id}/ranked-groups`, { groups, libraryCategoryIds }),
   uploadToJob: (id: string, file: File) => request<T.Candidate>("POST", `/jobs/${id}/resumes`, pdf(file)),
   addApplicants: (id: string, ids: string[]) => request<{ added: number }>("POST", `/jobs/${id}/applicants`, { ids }),
   removeApplicants: (id: string, ids: string[]) => request<{ removed: number }>("POST", `/jobs/${id}/applicants/remove`, { ids }),
