@@ -28,7 +28,7 @@ if not exist "client\node_modules" (
 )
 
 rem --strictPort: the API only accepts requests from port 5173, so fail rather than move.
-start "TalentMatch API" /D "%~dp0api" cmd /k dotnet run --launch-profile http
+start "TalentMatch API" /D "%~dp0src\TalentMatch.Api" cmd /k dotnet run --launch-profile http
 start "TalentMatch Frontend" /D "%~dp0client" cmd /k npm run dev -- --strictPort
 
 echo Waiting for both servers to start...

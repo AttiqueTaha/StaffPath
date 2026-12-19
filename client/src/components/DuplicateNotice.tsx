@@ -39,7 +39,7 @@ export function DuplicateNotice({ candidates, busy, onResolve }: Props) {
         </button>
         {pending.length > 1 && <span>{pending.length - 1} more to review</span>}
       </div>
-      <p>Keeping one deletes the other resume. Shortlist stars move to the one you keep.</p>
+      <p>Keeping one deletes the other resume. Stages, interviews and notes move to the one you keep.</p>
     </section>
   );
 }

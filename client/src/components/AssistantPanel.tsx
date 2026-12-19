@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { count, errorText, plainText } from "../format";
 import { useVoiceRecorder } from "../hooks/useVoiceRecorder";
-import type { ChatResponse, Job, RankedCandidate } from "../types";
+import type { ChatResponse, Job, JobCandidate } from "../types";
 import { Icon } from "./Icon";
 import { Markdown } from "./Markdown";
 
@@ -12,6 +12,7 @@ const TOOL_LABEL: Record<string, string> = {
   rank_candidates: "Ranked candidates",
   compare_candidates: "Compared candidates",
   get_candidate_gaps: "Checked for gaps",
+  get_hiring_status: "Checked hiring stages",
 };
 
 const canSpeak = "speechSynthesis" in window;
@@ -24,7 +25,7 @@ interface Turn {
 
 interface Props {
   job: Job | null;
-  top: RankedCandidate[];
+  top: JobCandidate[];
   open: boolean;
   onClose: () => void;
   onSelect: (id: string) => void;

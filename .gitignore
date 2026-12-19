@@ -1,8 +1,7 @@
 # .NET
-api/bin/
-api/obj/
-api.tests/bin/
-api.tests/obj/
+bin/
+obj/
+data/
 *.db
 *.db-shm
 *.db-wal

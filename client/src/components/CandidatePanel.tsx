@@ -1,21 +1,32 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
-import { addedOn, errorText, STATUS_LABEL, years } from "../format";
-import type { Candidate, Job, Priority, RankedCandidate } from "../types";
+import { addedOn, errorText, years } from "../format";
+import type { Hiring } from "../hooks/useHiring";
+import type { Candidate, JobCandidate, Stage, User } from "../types";
+import { Evidence } from "./Evidence";
 import { Icon } from "./Icon";
+import { RecordTab } from "./RecordTab";
+import { StageSelect } from "./StageSelect";
 
 interface Props {
   candidate: Candidate;
-  ranked: RankedCandidate | null;
-  job: Job | null;
+  inJob: JobCandidate | null;
+  hiring: Hiring;
+  user: User;
+  onMove: (jobId: string, ids: string[], stage: Stage) => void;
   onClose: () => void;
-  onShortlist: (id: string, on: boolean) => void;
 }
 
+type Tab = "match" | "record" | "resume";
+
 // Rendered with key={candidate.id}, so its state starts fresh for each person.
-export function CandidatePanel({ candidate, ranked, job, onClose, onShortlist }: Props) {
-  const [showResume, setShowResume] = useState(false);
+export function CandidatePanel({ candidate, inJob, hiring, user, onMove, onClose }: Props) {
+  const [tab, setTab] = useState<Tab>("match");
   const { profile } = candidate;
+  const { job, categories } = hiring;
+  const checked = inJob !== null && inJob.score !== null;
+
+  const tabs: [Tab, string][] = [["match", checked ? "Evidence" : "Profile"], ["record", "Activity"], ["resume", "Resume"]];
 
   return (
     <aside className="candidate-panel" aria-label={`Details for ${profile.name}`}>
@@ -26,47 +37,65 @@ export function CandidatePanel({ candidate, ranked, job, onClose, onShortlist }:
       <h2>{profile.name}</h2>
       <p className="headline">{profile.headline}</p>
       <p className="facts">{[years(profile.yearsExperience), profile.location].filter(Boolean).join(", ")}</p>
+      {candidate.email && (
+        <p className="facts">
+          <a href={`mailto:${encodeURIComponent(candidate.email)}`}>{candidate.email}</a>
+        </p>
+      )}
       <p className="facts">
         {candidate.fileName}, {addedOn(candidate)}
+        {candidate.referredBy && `, referred by ${candidate.referredBy}`}
       </p>
-      {candidate.isScan && (
-        <p className="warning">This resume is a scan, so AI read its text and may have misread words. Check the original file.</p>
-      )}
+      {candidate.isScan && <p className="warning">This resume is a scan, so AI read its text and may have misread words. Check the original file.</p>}
 
-      {ranked && (
-        <div className="score-line">
-          <strong>{ranked.score}</strong>
-          <span>
-            out of 100
-            <br />
-            {ranked.mustHavesMet} of {ranked.mustHavesTotal} must-haves met
-          </span>
-          <button type="button" className={`shortlist${ranked.shortlisted ? " on" : ""}`} aria-pressed={ranked.shortlisted} onClick={() => onShortlist(candidate.id, !ranked.shortlisted)}>
-            <Icon name="star" filled={ranked.shortlisted} />
-            {ranked.shortlisted ? "Shortlisted" : "Shortlist"}
-          </button>
-        </div>
-      )}
-
-      <div className="tabs" role="group" aria-label="Candidate view">
-        <button type="button" aria-pressed={!showResume} onClick={() => setShowResume(false)}>
-          {ranked ? "Evidence" : "Profile"}
-        </button>
-        <button type="button" aria-pressed={showResume} onClick={() => setShowResume(true)}>
-          Resume text
-        </button>
+      <div className="settings">
+        <label>
+          Category
+          <select value={candidate.categoryId ?? ""} onChange={(e) => void hiring.change(() => api.setCategory([candidate.id], e.target.value || null))}>
+            <option value="">None</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Status
+          <select value={String(candidate.isActive)} onChange={(e) => void hiring.change(() => api.setActive([candidate.id], e.target.value === "true"))}>
+            <option value="true">Active</option>
+            <option value="false">Inactive</option>
+          </select>
+        </label>
       </div>
 
-      {showResume ? (
-        <ResumeText id={candidate.id} />
-      ) : (
+      {job && <p className="for-job">{job.title}</p>}
+      {job && (
+        <div className="score-line">
+          {checked && <strong>{inJob.score}</strong>}
+          <span>{checked ? `${inJob.mustHavesMet} of ${inJob.mustHavesTotal} must-haves met` : "Not checked or ranked"}</span>
+          <StageSelect name={profile.name} stage={inJob?.stage ?? "new"} role={user.role} onChange={(s) => onMove(job.id, [candidate.id], s)} />
+        </div>
+      )}
+      {inJob?.rejectReason && <p className="warning">Rejected: {inJob.rejectReason}</p>}
+
+      <div className="tabs" role="group" aria-label="Candidate view">
+        {tabs.map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "resume" && <ResumeText id={candidate.id} />}
+      {tab === "record" && <RecordTab candidate={candidate} hiring={hiring} user={user} />}
+      {tab === "match" && (
         <>
           <p>{profile.summary}</p>
           {profile.skills.length > 0 && <p className="skills">{profile.skills.join(", ")}</p>}
-          {ranked && job && (
+          {checked && job && (
             <>
-              <Evidence title="Must-haves" priority="must" job={job} ranked={ranked} />
-              <Evidence title="Nice-to-haves" priority="nice" job={job} ranked={ranked} />
+              <Evidence requirements={job.requirements} verdicts={inJob.verdicts} />
               <p className="fine-print">
                 Must-haves count three times as much as nice-to-haves, and partly met counts half. Names and contact
                 details are hidden from the AI during scoring.
@@ -79,47 +108,14 @@ export function CandidatePanel({ candidate, ranked, job, onClose, onShortlist }:
   );
 }
 
-function Evidence({ title, priority, job, ranked }: { title: string; priority: Priority; job: Job; ranked: RankedCandidate }) {
-  const requirements = job.requirements.filter((r) => r.priority === priority);
-  if (requirements.length === 0) return null;
-
-  return (
-    <section>
-      <h3>{title}</h3>
-      <ul className="evidence">
-        {requirements.map((r) => {
-          const verdict = ranked.verdicts.find((v) => v.requirementId === r.id);
-          const status = verdict?.status ?? "missing";
-          return (
-            <li key={r.id}>
-              <span className={`cell ${status}`} />
-              <div>
-                <p className="requirement">
-                  <strong>{r.text}</strong>
-                  <span className={`status-label ${status}`}>{STATUS_LABEL[status]}</span>
-                </p>
-                {verdict?.note && <p className="note">{verdict.note}</p>}
-                {verdict?.evidence.map((quote) => <blockquote key={quote}>{quote}</blockquote>)}
-                {verdict && status === "partial" && !verdict.evidenceVerified && (
-                  <p className="warning">The AI's quote wasn't found in the resume, so this was marked down. Check it yourself.</p>
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
-}
-
 function ResumeText({ id }: { id: string }) {
   const [text, setText] = useState<string | null>(null);
 
   useEffect(() => {
     let current = true;
     api
-      .getCandidate(id)
-      .then((c) => current && setText(c.resumeText))
+      .getResumeText(id)
+      .then((t) => current && setText(t))
       .catch((e: unknown) => current && setText(errorText(e)));
     return () => {
       current = false;

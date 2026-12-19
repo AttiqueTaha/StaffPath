@@ -1,0 +1,41 @@
+@host = http://localhost:5263
+@token = PASTE_ACCESS_TOKEN_HERE
+@jobId = PASTE_JOB_ID_HERE
+
+### Sign in (copy accessToken from the answer; it lasts 15 minutes)
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "you@example.com", "password": "your password" }
+
+### List candidates
+GET {{host}}/api/candidates
+Authorization: Bearer {{token}}
+
+### Add a sample resume
+POST {{host}}/api/samples/amara-okafor.pdf
+Authorization: Bearer {{token}}
+
+### Create a job (reads the requirements from the description)
+POST {{host}}/api/jobs
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "Backend Engineer",
+  "description": "We need 3+ years of C#, experience building REST APIs and good SQL. Docker is a plus."
+}
+
+### Rank the top 5 for a job (checks resumes that haven't been checked yet)
+POST {{host}}/api/jobs/{{jobId}}/ranking
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "topN": 5 }
+
+### Ask the assistant about a job's candidates
+POST {{host}}/api/chat
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "question": "Who should I interview first, and why?", "jobId": "{{jobId}}" }
